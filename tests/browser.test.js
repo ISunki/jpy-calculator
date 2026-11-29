@@ -68,6 +68,7 @@ test('desktop calculation, annual gross, fixed-pay savings and integer CSV', asy
   await page.goto(origin + basePath);
   await textIs(page, '#hero-jpy', '240,000 円');
   await textIs(page, '#salary-gross-annual', '3,600,000 円');
+  await textIs(page, '.summary-card .card-heading', '收入明细');
   await textIs(page, '#rate-kind', '最新参考汇率');
   await page.locator('#salary-amount').fill('0');
   await textIs(page, '#hero-jpy', '0 円');

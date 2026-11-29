@@ -83,9 +83,6 @@ export function renderSalary(salary, rate) {
   byId('annual-net-cny').textContent = net ? cny(toCny(net.annual, rate)) : '';
   byId('hourly-net').textContent = net ? jpy(net.hourly) : '—';
   byId('hourly-net-cny').textContent = net ? cny(toCny(net.hourly, rate)) : '';
-  const hours = byId('hours-summary');
-  hours.hidden = !salary;
-  if (salary) hours.textContent = `${decimal.format(salary.workedHours)} 小时／月`;
   const gross = salary?.gross;
   byId('salary-gross-annual').textContent = gross ? jpy(gross.annual) : '—';
   byId('salary-gross-cny').textContent = gross ? cny(toCny(gross.annual, rate)) : '';
