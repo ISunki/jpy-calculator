@@ -1,417 +1,135 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>日元薪资转换器</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💹</text></svg>">
-<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%23007aff%22/><text y=%22.95em%22 x=%225%22 font-size=%2285%22>💹</text></svg>">
-<link rel="manifest" href="manifest.json">
-<meta name="apple-mobile-web-app-title" content="日薪换算">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#007aff">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
-<style>
-:root {
-  --bg:#f2f2f7;--card:#fff;--text:#1c1c1e;--muted:#8e8e93;
-  --accent:#007aff;--accent-bg:rgba(0,122,255,0.10);--accent-glow:rgba(0,122,255,0.25);
-  --green-text:#1a7a35;--green-bg:rgba(52,199,89,0.12);
-  --red-text:#c0281f;--red-bg:rgba(255,59,48,0.10);
-  --border:rgba(60,60,67,0.12);--shadow:0 2px 12px rgba(0,0,0,0.06);
-  --radius:18px;--radius-sm:12px;
-}
-@media(prefers-color-scheme:dark){
-  :root{
-    --bg:#000;--card:#1c1c1e;--text:#f2f2f7;--muted:#636366;
-    --accent:#0a84ff;--accent-bg:rgba(10,132,255,0.15);--accent-glow:rgba(10,132,255,0.30);
-    --green-text:#30d158;--green-bg:rgba(48,209,88,0.15);
-    --red-text:#ff453a;--red-bg:rgba(255,69,58,0.15);
-    --border:rgba(84,84,88,0.55);--shadow:0 2px 12px rgba(0,0,0,0.30);
-  }
-}
-*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
-body{background:var(--bg);color:var(--text);font-family:-apple-system,'SF Pro Display',sans-serif;padding:16px 14px 50px;min-height:100vh;}
-.wrap{max-width:980px;margin:0 auto;padding-bottom:20px;}
-
-/* HEADER */
-.app-hdr{display:flex;align-items:center;gap:10px;margin-bottom:22px;}
-.app-hdr h1{font-size:20px;font-weight:700;letter-spacing:-0.3px;}
-.rate-pill{margin-left:auto;display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--border);border-radius:20px;padding:5px 12px;font-size:12px;color:var(--muted);}
-.dot{width:6px;height:6px;border-radius:50%;background:var(--muted);flex-shrink:0;transition:background .3s;}
-.dot.live{background:#30d158;animation:blink 2s infinite;}
-@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
-
-/* LAYOUT */
-.dash{display:grid;grid-template-columns:1fr;gap:14px;}
-@media(min-width:740px){.dash{grid-template-columns:360px 1fr;align-items:start;}}
-
-/* HERO */
-.hero{background:var(--accent);border-radius:var(--radius);padding:24px 22px;color:#fff;box-shadow:0 8px 28px var(--accent-glow);margin-bottom:14px;}
-.hero-lbl{font-size:12px;opacity:.85;font-weight:500;margin-bottom:6px;letter-spacing:.2px;}
-.hero-val{font-size:44px;font-weight:800;letter-spacing:-1.5px;line-height:1;}
-.hero-stats{margin-top:14px;font-size:13px;opacity:.9;font-weight:500;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;}
-.hero-tax{margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.2);display:none;}
-.tax-row{display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px;font-weight:500;}
-.tax-row.total{font-weight:700;margin-bottom:0;}
-
-/* CARDS */
-.card{background:var(--card);border-radius:var(--radius);padding:18px 16px;box-shadow:var(--shadow);border:1px solid var(--border);margin-bottom:14px;}
-.stitle{font-size:14px;font-weight:700;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:8px;}
-
-/* INPUTS */
-.ig{display:grid;gap:10px;}
-.g2{grid-template-columns:1fr 1fr;}
-.ig-item label{display:block;font-size:10px;color:var(--muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:.6px;font-weight:500;}
-.ibox{display:flex;align-items:center;background:var(--bg);border-radius:var(--radius-sm);padding:10px 13px;border:1.5px solid transparent;transition:border-color .2s;}
-.ibox:focus-within{border-color:var(--accent);background:var(--card);}
-.ibox input{flex:1;border:none;background:none;outline:none;font-size:16px;font-weight:600;color:var(--text);width:100%;min-width:0;}
-.ibox input::-webkit-inner-spin-button{-webkit-appearance:none;}
-.ibox .u{font-size:12px;color:var(--muted);margin-left:4px;white-space:nowrap;}
-
-/* QUICK BTNS */
-.ub{background:var(--accent-bg);color:var(--accent);border:none;border-radius:6px;padding:5px 8px;font-size:12px;font-weight:600;cursor:pointer;margin-left:6px;transition:opacity .15s;}
-.ub:active{opacity:0.7;}
-
-/* TOGGLE */
-.tog-lbl{font-size:12px;font-weight:400;color:var(--muted);display:flex;align-items:center;cursor:pointer;gap:6px;user-select:none;flex-shrink:0;}
-.tog{position:relative;display:inline-block;width:36px;height:20px;flex-shrink:0;}
-.tog input{opacity:0;width:0;height:0;position:absolute;}
-.tog-track{position:absolute;inset:0;background:var(--border);border-radius:10px;transition:background .2s;}
-.tog input:checked+.tog-track{background:var(--accent);}
-.tog-thumb{position:absolute;width:16px;height:16px;background:#fff;border-radius:50%;top:2px;left:2px;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.2);}
-.tog input:checked~.tog-thumb{transform:translateX(16px);}
-
-/* SLIDER */
-.sl-row{margin-top:14px;}
-.sl-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
-.sl-lbl{font-size:11px;color:var(--muted);font-weight:500;}
-.sl-val{font-size:15px;font-weight:700;color:var(--accent);}
-input[type=range]{width:100%;height:5px;appearance:none;-webkit-appearance:none;background:var(--bg);border-radius:3px;outline:none;border:1px solid var(--border);}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;border:2.5px solid var(--accent);box-shadow:0 2px 6px rgba(0,0,0,.15);cursor:pointer;}
-.rate-st{font-size:11px;color:var(--muted);text-align:center;margin-top:10px;}
-
-/* CHARTS & TABLE */
-.ch-wrap{position:relative;}
-.ch-wrap.h220{height:220px;}
-.tbl-wrap{overflow-x:auto;}
-table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap;}
-th{font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px;padding:8px 10px;text-align:right;border-bottom:1px solid var(--border);}
-th:first-child{text-align:left;}
-td{padding:11px 10px;text-align:right;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;}
-td:first-child{text-align:left;font-weight:500;}
-tr:last-child td{border-bottom:none;}
-tr:hover td{background:var(--bg);}
-.cur-row td{background:var(--accent-bg);color:var(--accent);font-weight:700;}
-.cur-row td:first-child{border-radius:8px 0 0 8px;}
-.cur-row td:last-child{border-radius:0 8px 8px 0;}
-.cur-row:hover td{background:var(--accent-bg);}
-.dp{color:var(--green-text);font-size:11px;}
-.dn{color:var(--red-text);font-size:11px;}
-.rsub{font-size:10px;color:var(--muted);display:block;font-weight:400;margin-top:1px;}
-
-/* FOOTER */
-.page-footer{text-align:center;font-size:11px;color:var(--muted);margin-top:20px;line-height:1.6;}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="估算在日本工作的到手收入，比较薪资方案，并查看日元兑人民币换算及储蓄。">
+  <meta name="theme-color" content="#f3f5fa">
+  <meta name="apple-mobile-web-app-title" content="日元薪资">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>日元薪资计算器</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./assets/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="./assets/styles.css">
+  <script type="module" src="./js/app.js"></script>
 </head>
 <body>
-<div class="wrap">
-
-  <div class="app-hdr">
-    <h1>💹 日元薪资转换器</h1>
-    <div class="rate-pill">
-      <div class="dot" id="liveDot"></div>
-      <span id="pillTxt">同步中...</span>
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="#main"><img src="./assets/icon-192.png" width="38" height="38" alt=""><span>日元薪资计算器</span></a>
+      <nav aria-label="功能导航">
+        <a href="#salary">薪资计算</a>
+        <a href="#exchange">汇率</a>
+        <a href="#comparison">方案对比</a>
+        <a href="#budget">生活成本</a>
+      </nav>
+      <label class="theme-select"><span class="sr-only">界面主题</span><select id="theme">
+        <option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option>
+      </select></label>
     </div>
-  </div>
+  </header>
 
-  <div class="dash">
-
-    <div>
-
-      <div class="hero">
-        <div class="hero-lbl" id="heroLbl">折合人民币</div>
-        <div class="hero-val" id="heroCny">￥—</div>
-        
-        <div class="hero-stats" id="heroStats">
-          </div>
-
-        <div class="hero-tax" id="heroTax">
-          <div class="tax-row"><span>税前</span><span id="tbGross">—</span></div>
-          <div class="tax-row total"><span>税后</span><span id="tbNet">—</span></div>
-        </div>
+  <main id="main" class="shell">
+    <noscript><p class="notice">请启用 JavaScript 以使用计算器。</p></noscript>
+    <div class="notice update" id="update" hidden><span>新版已就绪，应用后会重新加载页面。</span><button type="button" id="apply-update">应用更新</button></div>
+    <div class="page-heading">
+      <div><h1>日元薪资分析</h1><p>估算在日本工作的到手收入、人民币折算与储蓄。</p></div>
+      <div class="actions">
+        <button type="button" id="copy">复制结果</button>
+        <button type="button" id="export" class="primary">导出 CSV</button>
       </div>
-
-      <div class="card">
-        <div class="stitle">
-          薪资设置
-          <label class="tog-lbl">
-            <div class="tog"><input type="checkbox" id="taxToggle"><div class="tog-track"></div><div class="tog-thumb"></div></div>
-            切换税前模式
-          </label>
-        </div>
-        <div class="ig">
-          <div class="ig-item">
-            <label id="jpyLbl">月薪</label>
-            <div class="ibox">
-              <input type="number" id="jpy" value="300000" step="10000" min="0">
-              <button type="button" class="ub" id="btnSub">-1万</button>
-              <button type="button" class="ub" id="btnAdd">+1万</button>
-              <span class="u">円</span>
-            </div>
-          </div>
-          <div class="ig-item">
-            <label>年发薪月数</label>
-            <div class="ibox">
-              <input type="number" id="months" value="18" step="0.5" min="1" max="24">
-              <span class="u">个月</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="stitle">
-          实时汇率
-          <button type="button" class="ub" id="btnResetRate" style="margin:0; font-size:11px; padding:4px 8px; font-weight:500;">↺ 重置为实时</button>
-        </div>
-        <div class="ig g2">
-          <div class="ig-item">
-            <label>100日元 → CNY</label>
-            <div class="ibox"><input type="number" id="rateA" value="4.30" step="0.01" min="0.01"><span class="u">CNY</span></div>
-          </div>
-          <div class="ig-item">
-            <label>1 CNY → 日元</label>
-            <div class="ibox"><input type="number" id="rateB" value="23.26" step="0.01" min="0.01"><span class="u">円</span></div>
-          </div>
-        </div>
-        <div class="sl-row">
-          <div class="sl-hdr"><span class="sl-lbl">模拟汇率滑块</span><span class="sl-val" id="slVal">4.30</span></div>
-          <input type="range" id="rateSlider" min="3.5" max="5.0" step="0.01" value="4.30">
-        </div>
-        <div class="rate-st" id="rateSt">正在连接实时数据...</div>
-      </div>
-
     </div>
 
-    <div>
+    <div class="dashboard">
+      <section class="card salary-card" id="salary" aria-labelledby="salary-title">
+        <div class="card-heading"><h2 id="salary-title">薪资设置</h2><span class="tag">JPY</span></div>
+        <div id="salary-fields" class="form-stack"></div>
+        <details class="advanced">
+          <summary>高级设置</summary>
+          <div id="salary-advanced" class="form-stack"></div>
+        </details>
+        <p id="salary-error" class="error" role="status" hidden></p>
+      </section>
 
-      <div class="card">
-        <div class="stitle">月收入对比趋势</div>
-        <div class="ch-wrap h220"><canvas id="barChart"></canvas></div>
-      </div>
-
-      <div class="card">
-        <div class="stitle">汇率对照表 (当前 ±0.5)</div>
-        <div class="tbl-wrap">
-          <table>
-            <thead><tr>
-              <th>汇率</th><th>月收入 (元)</th><th>与当前差</th><th>年收入</th>
-            </tr></thead>
-            <tbody id="tbody"></tbody>
-          </table>
+      <section class="card exchange-card" id="exchange" aria-labelledby="exchange-title">
+        <div class="card-heading"><h2 id="exchange-title">日元兑人民币</h2><span class="rate-status" id="rate-kind"></span></div>
+        <div class="form-grid" id="rate-fields"></div>
+        <label class="slider-label" for="rate-slider">模拟汇率</label>
+        <input type="range" id="rate-slider" step="any">
+        <div class="slider-ends" aria-hidden="true"><span id="slider-min"></span><span id="slider-max"></span></div>
+        <div class="rate-actions">
+          <button type="button" id="restore-rate">恢复最新汇率</button>
+          <button type="button" id="refresh-rate">刷新汇率</button>
         </div>
+        <p class="hint" id="rate-message" role="status"></p>
+        <dl class="rate-meta" id="rate-meta">
+          <div><dt>数据来源</dt><dd id="rate-source"></dd></div>
+          <div><dt>数据日期</dt><dd id="rate-date"></dd></div>
+          <div><dt>获取时间</dt><dd id="rate-fetched"></dd></div>
+        </dl>
+        <p class="hint">汇率为参考数据，换汇时以服务商报价为准。</p>
+      </section>
+
+      <div class="result-stack">
+        <section class="hero" aria-labelledby="result-title">
+          <div class="hero-top"><h2 id="result-title">平均每月到手</h2><span id="hero-basis" class="hero-badge">估算</span></div>
+          <div aria-live="polite" aria-atomic="true">
+            <div class="hero-amount" id="hero-jpy">—</div>
+            <div class="hero-cny" id="hero-cny">—</div>
+          </div>
+          <dl class="hero-metrics">
+            <div><dt>全年到手</dt><dd id="annual-net"></dd><dd id="annual-net-cny"></dd></div>
+            <div><dt>折算到手时薪</dt><dd id="hourly-net"></dd><dd id="hourly-net-cny"></dd></div>
+          </dl>
+        </section>
+
+        <section class="card summary-card" aria-labelledby="summary-title">
+          <div class="card-heading"><h2 id="summary-title">收入明细</h2><span id="hours-summary" class="hint"></span></div>
+          <div id="salary-results"></div>
+        </section>
+
+        <section class="card scenario-card" aria-labelledby="scenario-title">
+          <div class="card-heading"><h2 id="scenario-title">汇率模拟</h2><span id="chart-current" class="tag"></span></div>
+          <p class="hint card-caption">观察汇率变化对人民币到手收入的影响。</p>
+          <div id="rate-chart" role="img" aria-label="平均每月到手人民币金额，明细见下表"></div>
+          <div id="scenario-results"></div>
+        </section>
       </div>
-
     </div>
-  </div>
 
-  <div class="page-footer">
-    * 注：时薪按月 160 工作小时计算（税前对应税前，税后对应税后）。<br>
-    若开启税前模式，各项税费扣除统一按 20% 粗略计算。
-  </div>
-</div>
+    <section id="comparison" class="card module" aria-labelledby="comparison-title">
+      <div class="card-heading">
+        <div><h2 id="comparison-title">薪资方案对比</h2><p class="hint">统一工时和扣除比例后，比较 2 至 3 个工作机会。</p></div>
+        <div id="offer-count"></div>
+      </div>
+      <div class="offer-grid" id="offer-fields"></div>
+      <details class="advanced">
+        <summary>对比工时与税费设置</summary>
+        <div id="comparison-advanced" class="form-stack"></div>
+      </details>
+      <p id="comparison-error" class="error" role="status" hidden></p>
+      <div id="comparison-results"></div>
+    </section>
 
-<script>
-// ── STATE & UTILS ─────────────────────────────────────────────
-let barChart = null;
-const $ = id => document.getElementById(id);
-const fmt = n => Math.round(n).toLocaleString('zh-CN');
-const fmtD = (n,d=2) => n.toLocaleString('zh-CN',{minimumFractionDigits:d,maximumFractionDigits:d});
-const fmtJ = n => Math.round(n).toLocaleString('ja-JP') + ' 円';
+    <section id="budget" class="card module" aria-labelledby="budget-title">
+      <div class="card-heading"><div><h2 id="budget-title">生活成本与储蓄</h2><p class="hint">填写你预计的月支出，计算每月和全年的储蓄。</p></div><span class="tag">JPY</span></div>
+      <div class="budget-grid">
+        <div id="budget-fields" class="form-stack"></div>
+        <div><p id="budget-error" class="error" role="status" hidden></p><div id="budget-results"></div></div>
+      </div>
+    </section>
 
-function buildChartRates() {
-  const out = [];
-  for (let r = 35; r <= 50; r += 1) out.push(r / 10);
-  return out;
-}
-
-function buildDynamicRates(curRate) {
-  const center = Math.round(curRate * 10) / 10;
-  const out = [];
-  for (let i = -5; i <= 5; i++) {
-    const val = parseFloat((center + (i * 0.1)).toFixed(1));
-    if (val >= 2.0 && val <= 7.0) out.push(val);
-  }
-  return out;
-}
-
-function getState() {
-  const isTax = $('taxToggle').checked;
-  const rawJpy = parseFloat($('jpy').value) || 300000;
-  const netJpy = isTax ? rawJpy * 0.80 : rawJpy;
-  const curRate = parseFloat($('rateA').value) || 4.30;
-  const months = parseFloat($('months').value) || 18;
-  return { isTax, rawJpy, netJpy, curRate, months };
-}
-
-// ── DATA FETCH ─────────────────────────────────────────
-async function fetchRate() {
-  try {
-    const r = await fetch('https://open.er-api.com/v6/latest/JPY');
-    const d = await r.json();
-    const rate = parseFloat((d.rates.CNY * 100).toFixed(3));
-    applyRate(rate);
-  } catch(e) { 
-    $('rateSt').textContent = '同步失败，请手动填写'; 
-  }
-}
-
-function applyRate(rate) {
-  $('rateA').value = rate.toFixed(3);
-  $('rateB').value = (100 / rate).toFixed(2);
-  $('rateSlider').value = rate;
-  $('slVal').textContent = rate.toFixed(2);
-  const t = new Date();
-  $('rateSt').textContent = `实时汇率已同步 · ${t.getHours()}:${t.getMinutes().toString().padStart(2,'0')}`;
-  $('liveDot').className = 'dot live';
-  $('pillTxt').textContent = `¥${rate.toFixed(2)}/100円`;
-  render();
-}
-
-// ── SAVE & LOAD ──────────────────────────────────────
-function saveToLocal() {
-  const data = {
-    jpy: $('jpy').value,
-    months: $('months').value,
-    taxMode: $('taxToggle').checked
-  };
-  localStorage.setItem('jpy_cfg_v2', JSON.stringify(data));
-}
-
-function loadFromLocal() {
-  const c = JSON.parse(localStorage.getItem('jpy_cfg_v2') || '{}');
-  if (c.jpy !== undefined) $('jpy').value = c.jpy;
-  else $('jpy').value = "300000";
-
-  if (c.months !== undefined) $('months').value = c.months;
-  else $('months').value = "18";
-
-  if (c.taxMode !== undefined) $('taxToggle').checked = c.taxMode;
-  else $('taxToggle').checked = true;
-}
-
-// ── RENDER ────────────────────────────────────────────
-function render() {
-  const { isTax, rawJpy, netJpy, curRate, months } = getState();
-  
-  // 顶部 Hero 大字：永远显示【税后拿到手】的钱，这最符合实际感知
-  const curCny = netJpy * curRate / 100;
-  $('heroCny').textContent = '￥' + fmt(curCny);
-  $('jpyLbl').textContent = isTax ? '税前月薪' : '到手月薪';
-
-  // 核心逻辑对齐：无论是税前还是税后模式，基准就是你输入的那个原始数字！
-  const baseJpy = rawJpy; 
-  const hourlyJpy = baseJpy / 160; 
-  const annualJpy = baseJpy * months;
-  
-  const hourlyCny = hourlyJpy * curRate / 100;
-  const annualCny = annualJpy * curRate / 100;
-
-  // 动态添加前缀：明确告诉用户这 1875 到底是税前还是税后
-  const prefix = isTax ? '税前' : '税后';
-  $('heroStats').innerHTML = `
-    <span>${prefix}时薪: ${fmt(hourlyJpy)}円 ≈ ￥${fmtD(hourlyCny, 1)}</span>
-    <span>${prefix}年薪: ${fmtD(annualJpy/10000, 1)}万円 ≈ ￥${fmtD(annualCny/10000, 1)}万</span>
-  `;
-
-  const taxDiv = $('heroTax');
-  if (isTax) {
-    taxDiv.style.display = 'block';
-    $('tbGross').textContent = fmtJ(rawJpy);
-    $('tbNet').innerHTML = `<span style="font-size:11px;font-weight:500;opacity:0.85;margin-right:4px;">(− ${fmt(rawJpy * 0.20)}円)</span>` + fmtJ(netJpy);
-  } else {
-    taxDiv.style.display = 'none';
-  }
-
-  const dark = matchMedia('(prefers-color-scheme:dark)').matches;
-  const gc = dark ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.06)';
-  const tc = dark ? '#636366' : '#8e8e93';
-
-  const chartRates = buildChartRates();
-  if (barChart) barChart.destroy();
-  barChart = new Chart($('barChart').getContext('2d'), {
-    type: 'bar',
-    data: {
-      labels: chartRates.map(r => r.toFixed(1)),
-      datasets: [{ 
-        data: chartRates.map(r => parseFloat((netJpy * r / 100).toFixed(2))),
-        backgroundColor: chartRates.map(r => Math.abs(r - curRate) < 0.06 ? '#007aff' : (dark ? 'rgba(10,132,255,.2)' : 'rgba(0,122,255,.15)')),
-        borderRadius: 5, borderSkipped: false 
-      }]
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      animation: false,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { grid: { display: false }, ticks: { color: tc, font: { size: 9 } } },
-        y: { grid: { color: gc }, ticks: { color: tc, font: { size: 9 }, callback: v => (v/1000).toFixed(0) + 'k' } }
-      }
-    }
-  });
-
-  const dynamicRates = buildDynamicRates(curRate);
-  const tbody = $('tbody');
-  tbody.innerHTML = '';
-  dynamicRates.forEach(r => {
-    const cny = netJpy * r / 100;
-    const diff = cny - curCny;
-    const isCur = Math.abs(r - curRate) < 0.06;
-    const annCny = cny * months; // 表格内年收入采用税后净值计算
-    
-    const tr = document.createElement('tr');
-    if (isCur) tr.className = 'cur-row';
-    tr.innerHTML = `
-      <td>${r.toFixed(1)}<span class="rsub">100円 ≈ ${r.toFixed(1)}元</span></td>
-      <td>￥${fmt(cny)}</td>
-      <td>${isCur ? '—' : (diff > 0 ? `<span class="dp">+${fmt(diff)}</span>` : `<span class="dn">-${fmt(Math.abs(diff))}</span>`)}</td>
-      <td>${fmtD(annCny / 10000, 1)}万</td>
-    `;
-    tbody.appendChild(tr);
-  });
-  
-  saveToLocal();
-}
-
-// ── EVENTS ────────────────────────────────────────────
-$('rateSlider').addEventListener('input', e => {
-  const v = parseFloat(e.target.value);
-  $('rateA').value = v.toFixed(3); 
-  $('rateB').value = (100/v).toFixed(2); 
-  $('slVal').textContent = v.toFixed(2); 
-  render();
-});
-$('rateA').addEventListener('input', e => {
-  const v = parseFloat(e.target.value);
-  if (v > 0) { $('rateB').value = (100/v).toFixed(2); $('rateSlider').value = v; $('slVal').textContent = v.toFixed(2); render(); }
-});
-$('rateB').addEventListener('input', e => {
-  const v = parseFloat(e.target.value);
-  if (v > 0) { const a = (100/v).toFixed(3); $('rateA').value = a; $('rateSlider').value = a; $('slVal').textContent = parseFloat(a).toFixed(2); render(); }
-});
-$('btnResetRate').addEventListener('click', fetchRate);
-$('jpy').addEventListener('input', render);
-$('months').addEventListener('input', render);
-$('taxToggle').addEventListener('change', render);
-$('btnAdd').addEventListener('click', () => { $('jpy').value = (parseFloat($('jpy').value)||0) + 10000; render(); });
-$('btnSub').addEventListener('click', () => { $('jpy').value = Math.max(0, (parseFloat($('jpy').value)||0) - 10000); render(); });
-
-// ── INIT ──────────────────────────────────────────────
-window.onload = () => {
-  loadFromLocal();
-  fetchRate();
-};
-</script>
+    <footer class="page-footer">
+      <div><p>薪资与支出由浏览器在设备上计算和保存。</p><p id="storage-status" role="status"></p></div>
+      <div class="footer-actions"><a href="https://github.com/ISunki/jpy-calculator">GitHub</a><button type="button" id="reset">重置所有数据</button></div>
+    </footer>
+    <p id="feedback" class="feedback" role="status" hidden></p>
+    <dialog id="copy-dialog"><form method="dialog">
+      <h2>复制结果</h2><label for="copy-text">结果文本，可手动复制</label><textarea id="copy-text" readonly rows="8"></textarea>
+      <button type="submit">关闭</button>
+    </form></dialog>
+  </main>
 </body>
 </html>

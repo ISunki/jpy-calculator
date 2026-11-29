@@ -1,0 +1,18 @@
+{
+  "name": "jpy-calculator",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "test": "node --test tests/unit.test.js",
+    "test:browser": "node --test tests/browser.test.js",
+    "check": "node scripts/check.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
+}
