@@ -60,12 +60,14 @@ async function workerControls(page) {
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
 }
 
-test('desktop calculation, annual gross, fixed-pay savings and integer CSV', async t => {
+test('desktop calculation, annual gross, fixed-pay savings and integer amounts', async t => {
   const { page, mock } = await newPage(t, { viewport: { width: 1366, height: 900 } });
   await mock();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(origin + basePath);
+  assert.equal(await page.locator('header nav').count(), 0);
+  assert.equal(await page.getByRole('button', { name: /复制结果|导出 CSV/ }).count(), 0);
   await textIs(page, '#hero-jpy', '240,000 円');
   await textIs(page, '#salary-gross-annual', '3,600,000 円');
   await textIs(page, '.summary-card .card-heading', '收入明细');
@@ -113,20 +115,16 @@ test('desktop calculation, annual gross, fixed-pay savings and integer CSV', asy
   assert.match(await page.locator('#budget-results').innerText(), /130,000 円/);
   assert.match(await page.locator('#budget-results').innerText(), /52%/);
 
-  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export').click()]);
-  assert.equal(download.suggestedFilename(), 'jpy-salary-results.csv');
-  const csv = await readFile(await download.path(), 'utf8');
-  assert.ok(csv.startsWith('\uFEFF'));
-  assert.match(csv, /"预算","年度预计储蓄","1560000","/);
-  assert.match(csv, /"汇率模拟","月均到手","","14899","23\.49","日元／1 元","","当前汇率"/);
-  assert.match(csv, /"汇率模拟","月均差额","","-316","24\.00","日元／1 元","",""/);
-  assert.doesNotMatch(csv, /方案 [ABC]/);
+  await textIs(page, '#scenario-results tr.current td:first-of-type', '14,899 元');
+  const comparison = page.locator('#scenario-results tbody tr').filter({ has: page.getByRole('rowheader', { name: '24.00', exact: true }) });
+  assert.equal(await comparison.locator('td').nth(1).innerText(), '-316 元');
+  assert.match(await page.locator('#budget-results').innerText(), /1,560,000 円/);
   assert.deepEqual(errors, []);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 });
 
-test('manual conversions, chart, refresh, reload, copy and reset are consistent', async t => {
-  const { page, context, mock } = await newPage(t);
+test('manual conversions, chart, refresh, reload and reset are consistent', async t => {
+  const { page, mock } = await newPage(t);
   await mock();
   await page.goto(origin + basePath);
   await textIs(page, '#rate-kind', '最新参考汇率');
@@ -162,20 +160,6 @@ test('manual conversions, chart, refresh, reload, copy and reset are consistent'
   assert.equal(await page.locator('#rate-direct').inputValue(), '8.13');
   await textIs(page, '#chart-current', '100 円 ≈ 8.13 元');
 
-  if (engine === 'chromium') {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await page.locator('#copy').click();
-    await textIs(page, '#feedback', '计算结果已复制。');
-    assert.match(await page.evaluate(() => navigator.clipboard.readText()), /税后平均月收入/);
-  }
-  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
-    configurable: true, value: { writeText: () => Promise.reject(new Error('clipboard denied')) },
-  }));
-  await page.locator('#copy').click();
-  assert.equal(await page.locator('#copy-dialog').isVisible(), true);
-  assert.match(await page.locator('#copy-text').inputValue(), /税后平均月收入/);
-  await page.getByRole('button', { name: '关闭' }).click();
-
   await page.locator('#restore-rate').click();
   await textIs(page, '#rate-kind', '最新参考汇率');
   assert.equal(await page.locator('#rate-direct').inputValue(), '4.26');
@@ -186,6 +170,7 @@ test('manual conversions, chart, refresh, reload, copy and reset are consistent'
   page.once('dialog', dialog => dialog.accept());
   await page.locator('#reset').click();
   await textIs(page, '#hero-jpy', '240,000 円');
+  await textIs(page, '#feedback', '已恢复默认设置。');
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'system');
   assert.equal(await page.evaluate(key => localStorage.getItem(key), SETTINGS_KEY), null);
   assert.equal(await page.evaluate(() => localStorage.getItem('other-app')), 'preserved');
@@ -220,6 +205,11 @@ test('mobile layout, narrow viewport, keyboard focus and local data migration', 
   }, LEGACY_KEY);
   await page.goto(origin + basePath);
   await textIs(page, '#hero-jpy', '0 円');
+  assert.equal(await page.locator('.topbar-inner').evaluate(header => {
+    const brand = header.querySelector('.brand').getBoundingClientRect();
+    const theme = header.querySelector('#theme').getBoundingClientRect();
+    return header.children.length === 2 && Math.abs(brand.top + brand.height / 2 - theme.top - theme.height / 2) < 1;
+  }), true);
   assert.equal(await page.locator('#salary-basis').inputValue(), 'net');
   assert.equal(await page.locator('#salary-payMonths').inputValue(), '18');
   assert.equal(await page.locator('#salary-amount').evaluate(node => parseFloat(getComputedStyle(node).fontSize) >= 16), true);

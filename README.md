@@ -16,7 +16,7 @@
 
 - 优先获取 [ExchangeRate-API](https://www.exchangerate-api.com) 的日更参考汇率，失败时尝试 [Frankfurter](https://frankfurter.dev)。界面分别显示参考数据的来源、数据日期和本次获取时间。数据可能延迟或在休市日沿用此前日期，实际换汇价格以服务商报价为准。
 - 两个汇率输入框互为倒数。独立的汇率模拟区默认用「1 元兑日元」展示，也可切换为「100 日元兑人民币」。调整模拟滑块后，工资和储蓄会使用该汇率。汇率显示两位小数，货币金额显示为整数，计算保留中间精度。刷新会更新参考数据并保留手动模拟，选择「恢复最新汇率」会结束模拟，优先使用可取得的最新参考值。请求失败或离线时优先使用上一次成功缓存；没有缓存时使用 `100 円 ≈ 4.30 元` 的内置参考值。
-- 薪资、开支、报价方向和主题存储在本机浏览器。无效输入会显示提示，浏览器会保留上一个有效值供下次打开。汇率请求只获取公开数据。支持复制结果和导出 UTF-8 CSV。「重置所有数据」清除本应用保存的数据并恢复默认值。旧版的薪资、税前/税后设置和年发薪月数会迁移。
+- 薪资、开支、报价方向和主题存储在本机浏览器。无效输入会显示提示，浏览器会保留上一个有效值供下次打开。汇率请求只获取公开数据。「重置所有数据」清除本应用保存的数据并恢复默认值。旧版的薪资、税前/税后设置和年发薪月数会迁移。
 - 首次成功加载并完成 Service Worker 缓存后可离线使用。iPhone Safari 可通过「分享」→「添加到主屏幕」安装，Chromium 兼容浏览器可使用其安装菜单。新版缓存就绪后，选择页面上的「应用更新」即可刷新，也可关闭所有该应用页面再重新打开。
 
 ## 本地运行与测试
@@ -41,7 +41,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-`npm run check` 校验静态资源、离线清单、图标尺寸以及 JavaScript 语法。浏览器测试覆盖计算表单、导出、汇率状态、移动端布局、Pages 子目录和 Service Worker 升级。Linux 上安装浏览器依赖可用 `npx playwright install --with-deps chromium`。已有 Chromium 时可运行 `BROWSER_EXECUTABLE=/path/to/chromium npm run test:browser`。可用 `BROWSER_ENGINE=webkit npm run test:browser` 运行 WebKit 兼容性用例，需先安装 Playwright WebKit。
+`npm run check` 校验静态资源、离线清单、图标尺寸以及 JavaScript 语法。浏览器测试覆盖计算表单、汇率状态、移动端布局、Pages 子目录和 Service Worker 升级。Linux 上安装浏览器依赖可用 `npx playwright install --with-deps chromium`。已有 Chromium 时可运行 `BROWSER_EXECUTABLE=/path/to/chromium npm run test:browser`。可用 `BROWSER_ENGINE=webkit npm run test:browser` 运行 WebKit 兼容性用例，需先安装 Playwright WebKit。
 
 ## 文件结构与部署
 

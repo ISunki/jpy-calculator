@@ -236,35 +236,3 @@ export function renderBudget(result, rate) {
     label, key === 'savingsRate' ? (result[key] === null ? '收入为 0' : pct(result[key])) : money(result[key], rate),
   ])));
 }
-
-export function reportRows({ salary, budget, scenario, direction, rate, rateLabel }) {
-  const rows = [['模块', '指标', '日元', '人民币', '汇率', '报价单位', '比例（%）', '说明']];
-  const direct = [formatRate(rate), quoteUnit('direct')];
-  const metric = (module, label, value, detail = '', percent = '') => {
-    rows.push([module, label, value == null ? '' : whole(value), value == null ? '' : whole(toCny(value, rate)), ...direct, percent, detail]);
-  };
-  rows.push(['汇率', '使用汇率', '', '', ...direct, '', rateLabel]);
-  if (salary) {
-    for (const [basis, totals] of [['gross', salary.gross], ['net', salary.net]]) {
-      const title = basis === 'gross' ? '税前' : '税后';
-      const detail = salary.basis === basis ? '输入口径' : totals ? '统一扣除比例估算' : '无法反推';
-      SALARY_METRICS.forEach(([key, label]) => metric('薪资', title + label, totals?.[key], detail));
-    }
-    breakdownRows(salary).forEach(([label, amount]) => metric('收入构成', label, amount, salary.basis === 'gross' ? '税前' : '税后'));
-    rows.push(['薪资', '统一扣除比例', '', '', ...direct, salary.percent, ''],
-      ['薪资', '每月工作小时', '', '', ...direct, '', salary.workedHours.toFixed(2)]);
-  }
-  if (budget) BUDGET_METRICS.forEach(([key, label]) => {
-    if (key === 'savingsRate') metric('预算', label, null, budget[key] === null ? '收入为 0' : '', budget[key]?.toFixed(2) ?? '');
-    else metric('预算', label, budget[key]);
-  });
-  const current = scenario.find(row => row.current);
-  for (const row of scenario) {
-    const month = whole(row.month);
-    const quote = [formatRate(row.quote), quoteUnit(direction), '', row.current ? '当前汇率' : ''];
-    rows.push(['汇率模拟', '月均到手', '', month, ...quote]);
-    rows.push(['汇率模拟', '月均差额', '', month - whole(current.month), ...quote]);
-    rows.push(['汇率模拟', '全年到手', '', whole(row.annual), ...quote]);
-  }
-  return rows;
-}

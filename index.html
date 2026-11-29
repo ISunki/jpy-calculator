@@ -19,9 +19,6 @@
   <header class="topbar">
     <div class="shell topbar-inner">
       <a class="brand" href="#main"><img src="./assets/icon-192.png" width="36" height="36" alt=""><span>日元薪资</span></a>
-      <nav aria-label="功能导航">
-        <a href="#salary">薪资</a><a href="#exchange">参考汇率</a><a href="#scenario">汇率模拟</a><a href="#budget">储蓄</a>
-      </nav>
       <label class="theme-select"><span class="sr-only">界面主题</span><select id="theme">
         <option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option>
       </select></label>
@@ -31,10 +28,7 @@
   <main id="main" class="shell">
     <noscript><p class="notice">请启用 JavaScript 以使用计算器。</p></noscript>
     <div class="notice update" id="update" hidden><span>新版已就绪，应用后会重新加载页面。</span><button type="button" id="apply-update">应用更新</button></div>
-    <div class="page-heading">
-      <h1>薪资与储蓄</h1>
-      <div class="actions"><button type="button" id="copy">复制结果</button><button type="button" id="export" class="primary">导出 CSV</button></div>
-    </div>
+    <h1 class="page-heading">薪资与储蓄</h1>
 
     <section class="hero" aria-labelledby="result-title">
       <div class="hero-primary">
@@ -128,10 +122,6 @@
       <div class="footer-actions"><a href="https://github.com/ISunki/jpy-calculator">GitHub</a><button type="button" id="reset">重置所有数据</button></div>
     </footer>
     <p id="feedback" class="feedback" role="status" hidden></p>
-    <dialog id="copy-dialog"><form method="dialog">
-      <h2>复制结果</h2><label for="copy-text">结果文本，可手动复制</label><textarea id="copy-text" readonly rows="8"></textarea>
-      <button type="submit">关闭</button>
-    </form></dialog>
   </main>
 </body>
 </html>
