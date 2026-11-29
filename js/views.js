@@ -1,18 +1,15 @@
-import { difference, toCny } from './calculator.js';
+import { formatRate, quotedRate, toCny } from './calculator.js';
 import { byId, element } from './forms.js';
 
-const yen = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
-const yuan = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const exactRate = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 12, useGrouping: false });
-const percentage = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
+const integer = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 });
+const decimal = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
 export const RATE_LABELS = { latest: '最新参考汇率', manual: '手动模拟汇率', cached: '历史缓存汇率', default: '默认参考汇率' };
-export const formatRate = value => exactRate.format(value);
-const cleanZero = (value, threshold = .005) => Math.abs(value) < threshold ? 0 : value;
-const jpy = value => `${yen.format(cleanZero(value))} 円`;
-const cny = value => `${yuan.format(cleanZero(value))} 元`;
-const pct = value => value === null ? '—' : `${percentage.format(cleanZero(value))}%`;
-const signed = (value, formatter) => cleanZero(value) > 0 ? `+${formatter(value)}` : formatter(value);
-const offers = ['方案 A', '方案 B', '方案 C'];
+const whole = value => Math.sign(value) * Math.round(Math.abs(value)) || 0;
+const jpy = value => `${integer.format(whole(value))} 円`;
+const cny = value => `${integer.format(whole(value))} 元`;
+const pct = value => value === null ? '—' : `${decimal.format(value)}%`;
+const signedCny = value => whole(value) > 0 ? `+${cny(value)}` : cny(value);
+const quoteUnit = direction => direction === 'inverse' ? '日元／1 元' : '元／100 日元';
 
 const SALARY_METRICS = [
   ['fixedMonth', '固定月薪', '基本薪资与固定残业代'],
@@ -79,12 +76,20 @@ export function renderSalary(salary, rate) {
   const net = salary?.net;
   byId('hero-basis').textContent = salary ? salary.basis === 'gross' ? '税后估算' : '税后输入口径' : '待计算';
   byId('hero-jpy').textContent = net ? jpy(net.averageMonth) : '—';
-  byId('hero-cny').textContent = net ? `约 ${cny(toCny(net.averageMonth, rate))} CNY` : '—';
+  byId('hero-cny').textContent = net ? `约 ${cny(toCny(net.averageMonth, rate))}` : '—';
+  byId('fixed-net').textContent = net ? jpy(net.fixedMonth) : '—';
+  byId('fixed-net-cny').textContent = net ? cny(toCny(net.fixedMonth, rate)) : '';
   byId('annual-net').textContent = net ? jpy(net.annual) : '—';
   byId('annual-net-cny').textContent = net ? cny(toCny(net.annual, rate)) : '';
   byId('hourly-net').textContent = net ? jpy(net.hourly) : '—';
   byId('hourly-net-cny').textContent = net ? cny(toCny(net.hourly, rate)) : '';
-  byId('hours-summary').textContent = salary ? `工时 ${yen.format(salary.workedHours)} 小时／月` : '';
+  const hours = byId('hours-summary');
+  hours.hidden = !salary;
+  if (salary) hours.textContent = `${decimal.format(salary.workedHours)} 小时／月`;
+  const gross = salary?.gross;
+  byId('salary-gross-annual').textContent = gross ? jpy(gross.annual) : '—';
+  byId('salary-gross-cny').textContent = gross ? cny(toCny(gross.annual, rate)) : '';
+  byId('salary-gross-note').textContent = !salary ? '填写薪资后计算' : !gross ? '无法反推' : salary.basis === 'net' ? '税后反推估算' : '含奖金和其他年度收入';
   const result = byId('salary-results');
   if (!salary) {
     result.replaceChildren(element('p', 'hint', '填写有效的薪资和工时后显示收入明细。'));
@@ -103,87 +108,122 @@ export function renderSalary(salary, rate) {
   result.replaceChildren(table('收入明细', ['收入', ...columns], rows), details, element('p', 'hint', tax));
 }
 
-export function renderScenario(rows, rate) {
-  const chart = byId('rate-chart');
-  byId('chart-current').textContent = `100 円 ≈ ${formatRate(rate)} 元`;
+const chart = byId('rate-chart');
+const canvas = chart.querySelector('canvas');
+const chartContext = canvas.getContext('2d');
+let chartRows = [];
+let repaint;
+
+function paintScenarioChart() {
+  const width = Math.floor(canvas.clientWidth);
+  const height = Math.floor(canvas.clientHeight);
+  if (!chartContext || !width || !height || !chartRows.length) return;
+  const ratio = Math.min(2, devicePixelRatio || 1);
+  const pixelWidth = Math.round(width * ratio);
+  const pixelHeight = Math.round(height * ratio);
+  if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+  if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+  const ctx = chartContext;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width + 1, height + 1);
+  const style = getComputedStyle(chart);
+  const color = name => style.getPropertyValue(name).trim();
+  const top = 12;
+  const bottom = height - 29;
+  const left = width < 300 ? 47 : 57;
+  const right = width - 27;
+  const first = chartRows[0].quote;
+  const last = chartRows.at(-1).quote;
+  const min = Math.floor(Math.min(...chartRows.map(row => row.month)));
+  const max = Math.ceil(Math.max(...chartRows.map(row => row.month)));
+  const x = quote => first === last ? (left + right) / 2 : left + (right - left) * (quote - first) / (last - first);
+  const y = amount => max === min ? (top + bottom) / 2 : bottom - (bottom - top) * (amount - min) / (max - min);
+  const ticks = [...new Set([min, Math.round((min + max) / 2), max])];
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  const compact = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 0 });
+  for (const tick of ticks) {
+    ctx.strokeStyle = color('--chart-line');
+    ctx.beginPath();
+    ctx.moveTo(left, y(tick));
+    ctx.lineTo(right, y(tick));
+    ctx.stroke();
+    ctx.fillStyle = color('--muted');
+    const label = integer.format(tick);
+    ctx.fillText(ctx.measureText(label).width <= left - 10 ? label : compact.format(tick), left - 7, y(tick));
+  }
+
+  const current = chartRows.find(row => row.current);
+  const path = new Path2D();
+  for (const [index, row] of chartRows.entries()) {
+    const next = index === 0 ? 'moveTo' : 'lineTo';
+    path[next](x(row.quote), y(row.month));
+  }
+  const area = new Path2D(path);
+  area.lineTo(x(last), bottom);
+  area.lineTo(x(first), bottom);
+  area.closePath();
+  ctx.fillStyle = color('--chart-fill');
+  ctx.fill(area);
+  ctx.strokeStyle = color('--accent');
+  ctx.lineWidth = 2;
+  ctx.stroke(path);
+
+  for (const row of chartRows) {
+    ctx.beginPath();
+    ctx.arc(x(row.quote), y(row.month), row.current ? 5 : 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = row.current ? color('--accent') : color('--surface');
+    ctx.fill();
+    ctx.strokeStyle = color('--accent');
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  ctx.textBaseline = 'bottom';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = color('--muted');
+  const labelY = height - 3;
+  const currentLabel = formatRate(current.quote);
+  for (const quote of new Set([first, last])) {
+    const label = formatRate(quote);
+    if (Math.abs(x(quote) - x(current.quote)) > (ctx.measureText(label + currentLabel).width / 2 + 8)) {
+      ctx.fillText(label, x(quote), labelY);
+    }
+  }
+  ctx.fillStyle = color('--accent');
+  ctx.fillText(currentLabel, x(current.quote), labelY);
+}
+
+export function repaintScenarioChart() {
+  cancelAnimationFrame(repaint);
+  repaint = requestAnimationFrame(paintScenarioChart);
+}
+if ('ResizeObserver' in window) new ResizeObserver(repaintScenarioChart).observe(chart);
+else window.addEventListener('resize', repaintScenarioChart);
+
+export function renderScenario(rows, rate, direction) {
+  chartRows = rows;
+  const quote = formatRate(quotedRate(rate, direction));
+  byId('chart-current').textContent = direction === 'inverse' ? `1 元 ≈ ${quote} 円` : `100 円 ≈ ${quote} 元`;
+  chart.hidden = !rows.length;
   if (!rows.length) {
-    chart.hidden = true;
     byId('scenario-results').replaceChildren(element('p', 'hint', '填写有效薪资后显示汇率模拟。'));
     return;
   }
-  chart.hidden = false;
   const current = rows.find(row => row.current);
-  chart.setAttribute('aria-label', `平均每月到手人民币金额，当前汇率 ${formatRate(rate)} 下为 ${cny(current.month)}。明细见下表。`);
-  const container = element('div', 'chart');
-  const plot = element('div', 'plot');
-  const labels = element('div', 'plot-labels');
-  const peak = Math.max(...rows.map(row => row.month));
-  const shortRate = new Intl.NumberFormat('zh-CN', { maximumSignificantDigits: 5, useGrouping: false });
-  for (const row of rows) {
-    const cell = element('div', 'plot-cell');
-    const bar = element('div', row.current ? 'bar current' : 'bar');
-    bar.style.setProperty('--height', `${peak === 0 ? 0 : row.month / peak * 100}%`);
-    cell.title = `${formatRate(row.rate)} · ${cny(row.month)}`;
-    cell.append(bar);
-    plot.append(cell);
-    labels.append(element('span', row.current ? 'current' : '', row.current ? formatRate(row.rate) : shortRate.format(row.rate)));
-  }
-  container.append(element('p', 'chart-title', '月均到手 · 人民币'), plot, labels);
-  chart.replaceChildren(container);
-  const cells = rows.map(row => [
-    note(formatRate(row.rate), row.current ? '当前汇率' : ''),
-    cny(row.month), element('span', row.delta < 0 ? 'negative' : row.delta > 0 ? 'positive' : '', signed(row.delta, cny)),
-    cny(row.annual),
-  ]);
-  byId('scenario-results').replaceChildren(table('汇率模拟明细', ['每 100 円', '月均到手', '月均差额', '全年到手'], cells, rows.indexOf(current)));
-}
-
-const COMPARISON_METRICS = [
-  ['税前固定月薪', 'gross', 'fixedMonth'], ['税前年收入', 'gross', 'annual'], ['税前年终奖金', 'breakdown', 'yearEnd'],
-  ['税前固定残业代／月', 'breakdown', 'overtimePay'], ['月均到手估算', 'net', 'averageMonth'],
-  ['全年到手估算', 'net', 'annual'], ['折算到手时薪', 'net', 'hourly'],
-];
-
-export function comparisonPairs(results) {
-  const pairs = [];
-  for (let reference = 0; reference < results.length - 1; reference += 1) {
-    for (let index = reference + 1; index < results.length; index += 1) {
-      const first = results[reference];
-      const second = results[index];
-      pairs.push({
-        label: `${offers[index]} − ${offers[reference]}`,
-        grossAnnual: difference(second.gross.annual, first.gross.annual),
-        month: difference(second.net.averageMonth, first.net.averageMonth),
-        annual: difference(second.net.annual, first.net.annual),
-        hourly: difference(second.net.hourly, first.net.hourly),
-      });
-    }
-  }
-  return pairs;
-}
-
-const PAIR_METRICS = [['grossAnnual', '税前年收入'], ['month', '月均到手'], ['annual', '全年到手'], ['hourly', '折算到手时薪']];
-function gap(result, rate) {
-  return note(signed(result.amount, jpy), `${signed(toCny(result.amount, rate), cny)} · ${result.percent === null ? '基准为 0' : signed(result.percent, pct)}`);
-}
-
-export function renderComparison(results, rate) {
-  const node = byId('comparison-results');
-  if (!results.length) {
-    node.replaceChildren();
-    return;
-  }
-  const columns = offers.slice(0, results.length);
-  const overtime = results.map(item => `${yen.format(item.workedHours - item.regularHours)} 小时`);
-  const rows = COMPARISON_METRICS.map(([label, group, key]) => [label, ...results.map(item => money(item[group][key], rate))]);
-  rows.splice(4, 0, ['额外残业／月', ...overtime]);
-  const pairs = comparisonPairs(results).map(pair => [pair.label, ...PAIR_METRICS.map(([key]) => gap(pair[key], rate))]);
-  node.replaceChildren(
-    element('h3', '', '各方案收入'),
-    table('各方案收入', ['项目', ...columns], rows),
-    element('h3', '', '方案差额与变化比例'),
-    table('方案差额与变化比例', ['比较', ...PAIR_METRICS.map(([, label]) => label)], pairs),
-  );
+  const reference = whole(current.month);
+  chart.setAttribute('aria-label', `报价单位 ${quoteUnit(direction)}，当前汇率 ${quote} 下平均每月到手 ${cny(current.month)}。详见下表。`);
+  repaintScenarioChart();
+  const cells = rows.map(row => {
+    const gap = whole(row.month) - reference;
+    return [
+      note(formatRate(row.quote), row.current ? '当前汇率' : ''),
+      cny(row.month), element('span', gap < 0 ? 'negative' : gap > 0 ? 'positive' : '', signedCny(gap)),
+      cny(row.annual),
+    ];
+  });
+  byId('scenario-results').replaceChildren(table('汇率模拟明细', [quoteUnit(direction), '月均到手', '月均差额', '全年到手'], cells, rows.indexOf(current)));
 }
 
 export function renderBudget(result, rate) {
@@ -200,16 +240,13 @@ export function renderBudget(result, rate) {
   ])));
 }
 
-function exportNumber(value) {
-  return value === null || value === undefined ? '' : Number(cleanZero(value).toFixed(2));
-}
-
-export function reportRows({ salary, comparison, budget, scenario, rate, rateLabel }) {
-  const rows = [['模块', '指标', '日元', '人民币', '汇率（元／100 円）', '比例（%）', '说明']];
+export function reportRows({ salary, budget, scenario, direction, rate, rateLabel }) {
+  const rows = [['模块', '指标', '日元', '人民币', '汇率', '报价单位', '比例（%）', '说明']];
+  const direct = [formatRate(rate), quoteUnit('direct')];
   const metric = (module, label, value, detail = '', percent = '') => {
-    rows.push([module, label, exportNumber(value), value == null ? '' : exportNumber(toCny(value, rate)), rate, percent, detail]);
+    rows.push([module, label, value == null ? '' : whole(value), value == null ? '' : whole(toCny(value, rate)), ...direct, percent, detail]);
   };
-  rows.push(['汇率', '使用汇率', '', '', rate, '', rateLabel]);
+  rows.push(['汇率', '使用汇率', '', '', ...direct, '', rateLabel]);
   if (salary) {
     for (const [basis, totals] of [['gross', salary.gross], ['net', salary.net]]) {
       const title = basis === 'gross' ? '税前' : '税后';
@@ -217,23 +254,20 @@ export function reportRows({ salary, comparison, budget, scenario, rate, rateLab
       SALARY_METRICS.forEach(([key, label]) => metric('薪资', title + label, totals?.[key], detail));
     }
     breakdownRows(salary).forEach(([label, amount]) => metric('收入构成', label, amount, salary.basis === 'gross' ? '税前' : '税后'));
-    rows.push(['薪资', '统一扣除比例', '', '', rate, salary.percent, ''], ['薪资', '每月工作小时', '', '', rate, '', exportNumber(salary.workedHours)]);
-  }
-  for (const [index, result] of comparison.entries()) {
-    COMPARISON_METRICS.forEach(([label, group, key]) => metric(offers[index], label, result[group][key]));
-    rows.push([offers[index], '每月额外残业小时', '', '', rate, '', exportNumber(result.workedHours - result.regularHours)]);
-  }
-  for (const pair of comparisonPairs(comparison)) {
-    PAIR_METRICS.forEach(([key, label]) => metric(pair.label, label, pair[key].amount, pair[key].percent === null ? '基准为 0' : '', exportNumber(pair[key].percent)));
+    rows.push(['薪资', '统一扣除比例', '', '', ...direct, salary.percent, ''],
+      ['薪资', '每月工作小时', '', '', ...direct, '', salary.workedHours.toFixed(2)]);
   }
   if (budget) BUDGET_METRICS.forEach(([key, label]) => {
-    if (key === 'savingsRate') metric('预算', label, null, budget[key] === null ? '收入为 0' : '', exportNumber(budget[key]));
+    if (key === 'savingsRate') metric('预算', label, null, budget[key] === null ? '收入为 0' : '', budget[key]?.toFixed(2) ?? '');
     else metric('预算', label, budget[key]);
   });
+  const current = scenario.find(row => row.current);
   for (const row of scenario) {
-    rows.push(['汇率模拟', '月均到手', '', exportNumber(row.month), row.rate, '', row.current ? '当前汇率' : '']);
-    rows.push(['汇率模拟', '月均差额', '', exportNumber(row.delta), row.rate, '', row.current ? '当前汇率' : '']);
-    rows.push(['汇率模拟', '全年到手', '', exportNumber(row.annual), row.rate, '', row.current ? '当前汇率' : '']);
+    const month = whole(row.month);
+    const quote = [formatRate(row.quote), quoteUnit(direction), '', row.current ? '当前汇率' : ''];
+    rows.push(['汇率模拟', '月均到手', '', month, ...quote]);
+    rows.push(['汇率模拟', '月均差额', '', month - whole(current.month), ...quote]);
+    rows.push(['汇率模拟', '全年到手', '', whole(row.annual), ...quote]);
   }
   return rows;
 }

@@ -1,8 +1,8 @@
-import { calculateBudget, calculateOffer, calculateSalary, inverseRate, parseNumber, RULES, scenarioRates, simulateRates } from './calculator.js';
+import { budgetIncome, calculateBudget, calculateSalary, formatRate, inverseRate, parseNumber, quotedRate, RULES, scenarioRates, simulateRates } from './calculator.js';
 import { effectiveRate, fetchLatestRate, PROVIDERS, validRate } from './exchange.js';
 import { byId, element, mountForms, numberError, numberField, setFieldError } from './forms.js';
 import { createStorage, defaultSettings } from './storage.js';
-import { formatRate, RATE_LABELS, renderBudget, renderComparison, renderSalary, renderScenario, reportRows } from './views.js';
+import { RATE_LABELS, renderBudget, renderSalary, renderScenario, repaintScenarioChart, reportRows } from './views.js';
 
 const storage = createStorage();
 let settings = storage.loadSettings();
@@ -20,15 +20,16 @@ const rateFields = [
 ];
 byId('rate-fields').append(...rateFields.map(field => field.wrapper));
 const slider = byId('rate-slider');
+const directions = document.querySelectorAll('input[name="scenario-direction"]');
 const theme = byId('theme');
 const prefersDark = matchMedia('(prefers-color-scheme: dark)');
-const displayInverse = new Intl.NumberFormat('zh-CN', { maximumSignificantDigits: 8, useGrouping: false });
 
 function applyTheme() {
   document.documentElement.dataset.theme = settings.theme;
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && prefersDark.matches);
-  document.querySelector('meta[name="theme-color"]').content = dark ? '#101422' : '#f3f5fa';
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#101916' : '#f2f5f0';
   theme.value = settings.theme;
+  repaintScenarioChart();
 }
 
 function change(save) {
@@ -40,45 +41,58 @@ function activeRate() {
   return effectiveRate(settings.manualRate, quote, fetchedInSession, navigator.onLine);
 }
 
-function syncRateInputs({ skip = -1, rebase = true, preserveInvalid = false } = {}) {
+function syncRateInputs({ skip = -1, preserveInvalid = false } = {}) {
   const { rate } = activeRate();
-  const values = [formatRate(rate), displayInverse.format(inverseRate(rate))];
+  const values = [formatRate(rate), formatRate(inverseRate(rate))];
   rateFields.forEach((field, index) => {
     if (index === skip || (preserveInvalid && field.input.getAttribute('aria-invalid') === 'true')) return;
     field.input.value = values[index];
     setFieldError(field, '');
   });
+}
+
+function syncSlider(rebase = true) {
+  const { rate } = activeRate();
+  const direction = settings.scenarioDirection;
+  const current = formatRate(quotedRate(rate, direction));
   if (rebase) {
-    const stops = scenarioRates(rate);
-    slider.min = stops[0];
-    slider.max = stops.at(-1);
-    byId('slider-min').textContent = formatRate(stops[0]);
-    byId('slider-max').textContent = formatRate(stops.at(-1));
+    const stops = scenarioRates(rate, direction);
+    slider.min = byId('slider-min').textContent = formatRate(stops[0]);
+    slider.max = byId('slider-max').textContent = formatRate(stops.at(-1));
   }
-  slider.value = rate;
-  slider.setAttribute('aria-valuetext', `每 100 日元 ${formatRate(rate)} 元人民币`);
+  slider.value = current;
+  slider.setAttribute('aria-valuetext', direction === 'inverse' ? `1 元兑 ${current} 日元` : `100 日元兑 ${current} 元`);
 }
 
 rateFields.forEach((field, index) => {
   field.input.addEventListener('input', () => {
-    const rule = index === 0 ? RULES.rate : RULES.inverseRate;
-    const value = parseNumber(field.input.value, rule);
-    const rate = value === null ? null : index === 0 ? value : Number(inverseRate(value).toFixed(12));
+    const value = parseNumber(field.input.value, RULES.rate);
+    const rate = value === null ? null : index === 0 ? value : inverseRate(value);
     if (!validRate(rate)) {
-      setFieldError(field, numberError(rule));
+      setFieldError(field, numberError(RULES.rate));
       return;
     }
     settings.manualRate = rate;
     setFieldError(field, '');
     syncRateInputs({ skip: index });
+    syncSlider();
     change(true);
   });
+  field.input.addEventListener('blur', () => syncRateInputs({ preserveInvalid: true }));
 });
+for (const control of directions) {
+  control.addEventListener('change', () => {
+    settings.scenarioDirection = control.value;
+    syncSlider();
+    change(true);
+  });
+}
 slider.addEventListener('input', () => {
-  const rate = Number(Number(slider.value).toFixed(12));
+  const rate = quotedRate(Number(slider.value), settings.scenarioDirection);
   if (!validRate(rate)) return;
   settings.manualRate = rate;
-  syncRateInputs({ rebase: false });
+  syncRateInputs();
+  syncSlider(false);
   change(true);
 });
 
@@ -95,7 +109,7 @@ function renderRate({ kind }) {
   if (!navigator.onLine) message = '当前离线。';
   else if (request) message = '正在获取参考汇率…';
   else if (requestFailed) message = '暂时无法获取新的参考汇率。';
-  if (kind === 'manual') message += quote ? '正在使用模拟汇率。下方为最近的参考数据。' : '正在使用模拟汇率。';
+  if (kind === 'manual') message += quote ? '正在使用模拟汇率。来源和日期对应最近的参考数据。' : '正在使用模拟汇率。';
   byId('rate-message').textContent = message;
   const source = byId('rate-source');
   const provider = quote && PROVIDERS[quote.provider];
@@ -125,25 +139,21 @@ function render() {
   const salary = salaryInvalid ? null : calculateSalary(settings.salary);
   error('salary-error', salary ? '' : salaryInvalid ? '请更正标记的薪资设置。' : '常规工时和额外残业合计须在 744 小时以内。');
 
-  const configuredOffers = settings.comparisons.offers.slice(0, settings.comparisons.count);
-  const invalidOffers = forms.invalid('comparison') || configuredOffers.some((_, index) => forms.invalid(`offer-${'ABC'[index]}`));
-  const results = invalidOffers ? [] : configuredOffers.map(offer => calculateOffer(offer, settings.comparisons));
-  const comparison = results.every(Boolean) ? results : [];
-  error('comparison-error', invalidOffers ? '请更正标记的方案设置。' : comparison.length ? '' : '各方案的常规工时和额外残业合计须在 744 小时以内。');
-
-  const budgetIncome = settings.budget.incomeMode === 'manual' ? settings.budget.income : salary?.net.averageMonth;
+  const income = budgetIncome(salary, settings.budget);
   const invalidBudget = forms.invalid('budget');
-  const budget = invalidBudget || budgetIncome === undefined ? null : calculateBudget(budgetIncome, settings.budget.expenses);
+  const budget = invalidBudget || income === undefined ? null : calculateBudget(income, settings.budget.expenses);
   error('budget-error', invalidBudget ? '请更正标记的收支金额。' : budget ? '' : '请填写有效的薪资，或手动输入月到手收入。');
 
-  const scenario = salary ? simulateRates(salary.net, rate.rate) : [];
+  const direction = settings.scenarioDirection;
+  const scenarioChanged = !currentReport || currentReport.rate !== rate.rate || currentReport.direction !== direction
+    || currentReport.salary?.net.annual !== salary?.net.annual;
+  const scenario = scenarioChanged ? (salary ? simulateRates(salary.net, rate.rate, direction) : []) : currentReport.scenario;
   renderSalary(salary, rate.rate);
-  renderScenario(scenario, rate.rate);
-  renderComparison(comparison, rate.rate);
+  if (scenarioChanged) renderScenario(scenario, rate.rate, direction);
   renderBudget(budget, rate.rate);
   byId('storage-status').textContent = !storage.available ? '浏览器存储不可用，本次输入无法自动保存。'
     : storage.recovered ? '已用有效的可读数据或默认值恢复本页设置。' : '';
-  currentReport = { salary, comparison, budget, scenario, rate: rate.rate, rateLabel };
+  currentReport = { salary, budget, scenario, direction, rate: rate.rate, rateLabel };
 }
 
 async function refreshRate() {
@@ -173,7 +183,10 @@ async function refreshRate() {
   } finally {
     if (generation === requestGeneration) {
       request = null;
-      if (settings.manualRate === null) syncRateInputs({ preserveInvalid: true });
+      if (settings.manualRate === null) {
+        syncRateInputs({ preserveInvalid: true });
+        syncSlider();
+      }
       render();
     }
   }
@@ -183,6 +196,7 @@ byId('refresh-rate').addEventListener('click', refreshRate);
 byId('restore-rate').addEventListener('click', () => {
   settings.manualRate = null;
   syncRateInputs();
+  syncSlider();
   change(true);
   if (!fetchedInSession || requestFailed) refreshRate();
 });
@@ -233,7 +247,7 @@ byId('export').addEventListener('click', () => {
 });
 
 byId('reset').addEventListener('click', () => {
-  if (!window.confirm('清除本设备上的薪资、方案、开支、汇率和主题设置？')) return;
+  if (!window.confirm('清除本设备上的薪资、开支、汇率和主题设置？')) return;
   storage.clear();
   settings = defaultSettings();
   quote = null;
@@ -279,7 +293,9 @@ async function registerWorker() {
 function initialize() {
   applyTheme();
   forms.sync();
+  for (const control of directions) control.checked = control.value === settings.scenarioDirection;
   syncRateInputs();
+  syncSlider();
   render();
 }
 

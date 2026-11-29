@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  calculateBudget, calculateOffer, calculateSalary, DEFAULT_ASSUMPTIONS, DEFAULT_SALARY,
-  difference, inverseRate, parseNumber, RULES, scenarioRates, simulateRates, toCny,
+  budgetIncome, calculateBudget, calculateSalary, DEFAULT_SALARY,
+  formatRate, inverseRate, parseNumber, RULES, scenarioRates, simulateRates, toCny,
 } from '../js/calculator.js';
 import { DEFAULT_RATE, effectiveRate, fetchLatestRate, parseQuote, PROVIDERS } from '../js/exchange.js';
 import { createStorage, defaultSettings, LEGACY_KEY, QUOTE_KEY, SETTINGS_KEY } from '../js/storage.js';
@@ -22,11 +22,15 @@ test('zero is a valid amount and never falls back to the example', () => {
 });
 
 test('number parsing accepts full-width digits and grouping and rejects unsafe or malformed inputs', () => {
-  assert.equal(parseNumber('３００，０００.２５', RULES.amount), 300000.25);
+  assert.equal(parseNumber('３００，０００', RULES.amount), 300000);
   assert.equal(parseNumber('0', RULES.amount), 0);
   assert.equal(parseNumber(' ', RULES.amount, 0), 0);
   assert.equal(parseNumber(' ', RULES.amount), null);
-  assert.equal(parseNumber('0.000001', RULES.rate), .000001);
+  assert.equal(parseNumber('0.01', RULES.rate), .01);
+  assert.equal(parseNumber('4.182', RULES.rate), null);
+  assert.equal(parseNumber('120.25', RULES.amount), null);
+  assert.equal(formatRate(4.185), '4.19');
+  assert.equal(formatRate(24), '24.00');
   for (const value of ['-1', '300,00', '3e6', '5.10abc', '1.123', '10000000000000000000000000000', 'Infinity', Infinity, NaN, {}]) {
     assert.equal(parseNumber(value, RULES.amount), null, String(value));
   }
@@ -74,13 +78,12 @@ test('work schedules respect the monthly override and reject excessive combined 
   assert.equal(salary({ monthlyHours: 744, overtimeHours: 1 }), null);
 });
 
-test('offers share assumptions and percent deltas are defined only for a nonzero baseline', () => {
-  const first = calculateOffer({ amount: 300000, yearEnd: 600000, overtimePay: 0, overtimeHours: 10 }, DEFAULT_ASSUMPTIONS);
-  const second = calculateOffer({ amount: 320000, yearEnd: 600000, overtimePay: 10000, overtimeHours: 15 }, DEFAULT_ASSUMPTIONS);
-  assert.equal(second.gross.annual, 4560000);
-  assert.equal(second.net.annual - first.net.annual, 288000);
-  assert.deepEqual(difference(1, 0), { amount: 1, percent: null });
-  assert.deepEqual(difference(90, 100), { amount: -10, percent: -10 });
+test('fixed budget income excludes annual income but keeps monthly overtime and deductions', () => {
+  const result = salary({ amount: 300000, yearEnd: 600000, performance: 120000, other: 120000, overtimePay: 25000 });
+  assert.equal(budgetIncome(result, { incomeMode: 'fixed' }), 260000);
+  assert.equal(budgetIncome(result, { incomeMode: 'salary' }), 316000);
+  assert.equal(budgetIncome(null, { incomeMode: 'fixed' }), undefined);
+  assert.equal(budgetIncome(null, { incomeMode: 'manual', income: 0 }), 0);
 });
 
 test('budget handles a deficit and zero income', () => {
@@ -88,18 +91,26 @@ test('budget handles a deficit and zero income', () => {
   assert.equal(calculateBudget(200000, { rent: 60000, food: 40000 }).savingsRate, 50);
 });
 
-test('currency conversion avoids rounding intermediate values and scenario includes the exact current rate', () => {
+test('each quote direction adds the exact current scenario and uses the same unrounded CNY amount', () => {
   const rate = 4.182735;
   close(inverseRate(inverseRate(rate)), rate);
   close(toCny(300000, rate), 12548.205);
-  const result = simulateRates(salary().net, rate);
-  assert.equal(result.length, 7);
-  assert.equal(result[3].rate, rate);
-  assert.equal(result[3].delta, 0);
-  assert.equal(result[3].month, toCny(salary().net.averageMonth, rate));
-  assert.ok(result[2].rate < rate && result[4].rate > rate);
-  assert.equal(scenarioRates(RULES.rate.min)[0], RULES.rate.min);
-  assert.equal(scenarioRates(RULES.rate.max).at(-1), RULES.rate.max);
+  const net = salary().net;
+  const direct = simulateRates(net, rate, 'direct');
+  const inverse = simulateRates(net, rate, 'inverse');
+  for (const result of [direct, inverse]) {
+    const current = result.filter(row => row.current);
+    assert.equal(current.length, 1);
+    assert.equal(current[0].month, toCny(net.averageMonth, rate));
+    assert.equal(new Set(result.map(row => row.quote.toFixed(2))).size, result.length);
+  }
+  assert.equal(direct.find(row => row.current).quote, rate);
+  assert.equal(inverse.find(row => row.current).quote, inverseRate(rate));
+  assert.ok([23, 24, 25].every(quote => inverse.some(row => row.quote === quote)));
+  assert.ok(inverse[0].month > inverse.at(-1).month);
+  assert.ok(direct[0].month < direct.at(-1).month);
+  assert.equal(scenarioRates(RULES.rate.min, 'direct')[0], RULES.rate.min);
+  assert.equal(scenarioRates(RULES.rate.max, 'direct').at(-1), RULES.rate.max);
 });
 
 test('provider parsers validate currency, value, timestamp and date semantics', () => {
@@ -181,4 +192,17 @@ test('damaged settings and unavailable storage never stop computing', () => {
   assert.equal(unavailable.saveSettings(defaultSettings()), null);
   assert.equal(unavailable.available, false);
   assert.doesNotThrow(() => unavailable.clear());
+});
+
+
+test('removed offers are ignored while the saved budget source and quote direction survive reload', () => {
+  const mock = memory();
+  const storage = createStorage(() => mock);
+  const settings = { ...defaultSettings(), scenarioDirection: 'direct', comparisons: { count: 3 } };
+  settings.budget.incomeMode = 'fixed';
+  storage.saveSettings(settings);
+  const reloaded = storage.loadSettings();
+  assert.equal(reloaded.budget.incomeMode, 'fixed');
+  assert.equal(reloaded.scenarioDirection, 'direct');
+  assert.equal(reloaded.comparisons, undefined);
 });

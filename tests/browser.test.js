@@ -60,17 +60,18 @@ async function workerControls(page) {
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
 }
 
-test('desktop calculation, validation, bonus switch, comparison, savings and CSV', async t => {
+test('desktop calculation, annual gross, fixed-pay savings and integer CSV', async t => {
   const { page, mock } = await newPage(t, { viewport: { width: 1366, height: 900 } });
   await mock();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(origin + basePath);
   await textIs(page, '#hero-jpy', '240,000 円');
+  await textIs(page, '#salary-gross-annual', '3,600,000 円');
   await textIs(page, '#rate-kind', '最新参考汇率');
   await page.locator('#salary-amount').fill('0');
   await textIs(page, '#hero-jpy', '0 円');
-  for (const value of ['', '-650', 'oops', '10000000000000000']) {
+  for (const value of ['', '-650', '12.5', 'oops', '10000000000000000']) {
     await page.locator('#salary-amount').fill(value);
     await textIs(page, '#hero-jpy', '—');
     assert.equal(await page.locator('#salary-amount').getAttribute('aria-invalid'), 'true');
@@ -78,6 +79,14 @@ test('desktop calculation, validation, bonus switch, comparison, savings and CSV
   await page.locator('#salary-amount').fill('300000');
   await page.locator('#salary-yearEnd').fill('600000');
   await textIs(page, '#annual-net', '3,360,000 円');
+  await textIs(page, '#salary-gross-annual', '4,200,000 円');
+  await page.locator('#expense-rent').fill('80000');
+  assert.match(await page.locator('.budget-highlight strong').innerText(), /200,000 円/);
+  await page.locator('#budget-incomeMode').selectOption('fixed');
+  assert.match(await page.locator('.budget-highlight strong').innerText(), /160,000 円/);
+  await page.reload();
+  assert.equal(await page.locator('#budget-incomeMode').inputValue(), 'fixed');
+  assert.match(await page.locator('.budget-highlight strong').innerText(), /160,000 円/);
   await page.locator('#salary-payMode').selectOption('months');
   await page.locator('#salary-payMonths').fill('14');
   assert.equal(await page.locator('#salary-yearEnd').isVisible(), false);
@@ -87,17 +96,15 @@ test('desktop calculation, validation, bonus switch, comparison, savings and CSV
   await textIs(page, '#annual-net', '3,360,000 円');
   await page.locator('#salary-basis').selectOption('net');
   await textIs(page, '#annual-net', '4,200,000 円');
+  await textIs(page, '#salary-gross-annual', '5,250,000 円');
+  await textIs(page, '#salary-gross-note', '税后反推估算');
   await page.locator('#salary summary').click();
   await page.locator('#salary-deductionMode').selectOption('custom');
   await page.locator('#salary-deduction').fill('100');
   assert.match(await page.locator('#salary-results').innerText(), /无法反推税前收入/);
 
-  await page.locator('#comparison-count').selectOption('3');
-  await page.locator('#offer-A-amount').fill('300000');
-  await page.locator('#offer-B-amount').fill('400000');
-  await page.locator('#offer-C-amount').fill('450000');
-  assert.equal(await page.locator('#comparison-results table').last().locator('tbody tr').count(), 3);
-  assert.match(await page.locator('#comparison-results').innerText(), /33\.33%/);
+  await textIs(page, '#salary-gross-annual', '—');
+  assert.equal(await page.getByRole('heading', { name: '薪资方案对比' }).count(), 0);
   await page.locator('#budget-incomeMode').selectOption('manual');
   await page.locator('#budget-income').fill('250000');
   await page.locator('#expense-rent').fill('80000');
@@ -110,7 +117,9 @@ test('desktop calculation, validation, bonus switch, comparison, savings and CSV
   const csv = await readFile(await download.path(), 'utf8');
   assert.ok(csv.startsWith('\uFEFF'));
   assert.match(csv, /"预算","年度预计储蓄","1560000","/);
-  assert.match(csv, /"汇率模拟","月均到手","","14898\.76","4\.2567891","","当前汇率"/);
+  assert.match(csv, /"汇率模拟","月均到手","","14899","23\.49","日元／1 元","","当前汇率"/);
+  assert.match(csv, /"汇率模拟","月均差额","","-316","24\.00","日元／1 元","",""/);
+  assert.doesNotMatch(csv, /方案 [ABC]/);
   assert.deepEqual(errors, []);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 });
@@ -120,18 +129,37 @@ test('manual conversions, chart, refresh, reload, copy and reset are consistent'
   await mock();
   await page.goto(origin + basePath);
   await textIs(page, '#rate-kind', '最新参考汇率');
+  await textIs(page, '#chart-current', '1 元 ≈ 23.49 円');
+  for (const quote of ['23.00', '24.00', '25.00']) {
+    assert.match(await page.locator('#scenario-results').innerText(), new RegExp(quote.replace('.', '\\.')));
+  }
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('#rate-chart canvas');
+    return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((pixel, index) => index % 4 === 3 && pixel > 0);
+  });
+  await page.locator('#rate-slider').evaluate(slider => {
+    slider.value = '24';
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await textIs(page, '#chart-current', '1 元 ≈ 24.00 円');
+  await textIs(page, '#hero-cny', '约 10,000 元');
   await page.locator('#rate-inverse').fill('20');
-  assert.equal(await page.locator('#rate-direct').inputValue(), '5');
-  await textIs(page, '#hero-cny', '约 12,000.00 元 CNY');
-  await page.locator('#rate-direct').fill('8.125987');
-  assert.equal(await page.locator('#rate-chart .bar.current').count(), 1);
-  assert.match(await page.locator('#scenario-results tr.current').innerText(), /8\.125987.*当前汇率/s);
+  assert.equal(await page.locator('#rate-direct').inputValue(), '5.00');
+  await textIs(page, '#hero-cny', '约 12,000 元');
+  await page.locator('.quote-switch label').last().click();
+  await textIs(page, '#chart-current', '100 円 ≈ 5.00 元');
+  await textIs(page, '#hero-cny', '约 12,000 元');
+  await page.locator('#rate-direct').fill('8.125');
+  assert.equal(await page.locator('#rate-direct').getAttribute('aria-invalid'), 'true');
+  await page.locator('#rate-direct').fill('8.13');
+  assert.match(await page.locator('#scenario-results tr.current').innerText(), /8\.13.*当前汇率/s);
   await page.locator('#refresh-rate').click();
   await page.waitForFunction(() => !document.querySelector('#refresh-rate').disabled);
   await textIs(page, '#rate-kind', '手动模拟汇率');
   await page.reload();
   await textIs(page, '#rate-kind', '手动模拟汇率');
-  assert.equal(await page.locator('#rate-direct').inputValue(), '8.125987');
+  assert.equal(await page.locator('#rate-direct').inputValue(), '8.13');
+  await textIs(page, '#chart-current', '100 円 ≈ 8.13 元');
 
   if (engine === 'chromium') {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -149,7 +177,7 @@ test('manual conversions, chart, refresh, reload, copy and reset are consistent'
 
   await page.locator('#restore-rate').click();
   await textIs(page, '#rate-kind', '最新参考汇率');
-  assert.equal(await page.locator('#rate-direct').inputValue(), '4.2567891');
+  assert.equal(await page.locator('#rate-direct').inputValue(), '4.26');
   await page.locator('#theme').selectOption('dark');
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
   await page.locator('#salary-amount').fill('900000');
@@ -172,12 +200,12 @@ test('fallback and failure use data with the right provenance and still calculat
   await page.locator('#refresh-rate').click();
   await textIs(page, '#rate-kind', '历史缓存汇率');
   await textIs(page, '#rate-message', '暂时无法获取新的参考汇率。');
-  assert.equal(await page.locator('#rate-direct').inputValue(), '4.1');
+  assert.equal(await page.locator('#rate-direct').inputValue(), '4.10');
   page.once('dialog', dialog => dialog.accept());
   await page.locator('#reset').click();
   await textIs(page, '#rate-kind', '默认参考汇率');
   await textIs(page, '#rate-message', '暂时无法获取新的参考汇率。');
-  await textIs(page, '#hero-cny', '约 10,320.00 元 CNY');
+  await textIs(page, '#hero-cny', '约 10,320 元');
 });
 
 test('mobile layout, narrow viewport, keyboard focus and local data migration', async t => {
@@ -196,6 +224,15 @@ test('mobile layout, narrow viewport, keyboard focus and local data migration', 
   assert.equal(await page.locator('#salary-amount').evaluate(node => parseFloat(getComputedStyle(node).fontSize) >= 16), true);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.equal(await page.locator('html').evaluate(root => getComputedStyle(root).colorScheme), 'dark');
+  for (const width of [320, 768, 1366]) {
+    await page.setViewportSize({ width, height: 850 });
+    assert.equal(await page.evaluate(() => {
+      const exchange = document.querySelector('#exchange').getBoundingClientRect();
+      const scenario = document.querySelector('#scenario').getBoundingClientRect();
+      return exchange.bottom + 10 <= scenario.top && document.documentElement.scrollWidth <= innerWidth;
+    }), true);
+  }
+  await page.setViewportSize({ width: 320, height: 740 });
   await page.locator('#theme').focus();
   assert.equal(await page.locator('#theme').evaluate(node => node === document.activeElement), true);
   if (engine === 'chromium') {
@@ -237,8 +274,8 @@ test('manifest and offline cache work under the Pages subdirectory', { skip: eng
   await page.waitForFunction(() => !navigator.onLine, null, { timeout: 5_000 });
   assert.equal((await page.reload()).fromServiceWorker(), true);
   await textIs(page, '#rate-kind', '历史缓存汇率');
-  assert.equal(await page.locator('#rate-direct').inputValue(), '4.2567891');
-  assert.equal(await page.locator('#rate-chart .bar.current').count(), 1);
+  assert.equal(await page.locator('#rate-direct').inputValue(), '4.26');
+  assert.equal(await page.locator('#scenario-results tr.current').count(), 1);
   await page.locator('#salary-amount').fill('0');
   await textIs(page, '#hero-jpy', '0 円');
 });
@@ -258,10 +295,10 @@ test('new worker replaces only its old cache and automatically reloads after app
   const worker = join(temp, 'sw.js');
   const shell = join(temp, 'index.html');
   await writeFile(worker, (await readFile(worker, 'utf8')).replace(/const VERSION = '[^']+'/, "const VERSION = 'test-update'"));
-  await writeFile(shell, (await readFile(shell, 'utf8')).replace('日元薪资分析', '新版日元薪资分析'));
+  await writeFile(shell, (await readFile(shell, 'utf8')).replace('薪资与储蓄', '新版薪资与储蓄'));
   await page.evaluate(async () => (await navigator.serviceWorker.ready).update().then(() => null));
   await page.locator('#apply-update').click();
-  await textIs(page, 'h1', '新版日元薪资分析');
+  await textIs(page, 'h1', '新版薪资与储蓄');
   const keys = await page.evaluate(() => caches.keys());
   assert.ok(keys.includes('sibling-app'));
   assert.deepEqual(keys.filter(key => key.startsWith('jpy-calculator:')), [`jpy-calculator:${address}:test-update`]);

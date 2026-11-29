@@ -1,13 +1,12 @@
 export const RULES = {
-  amount: { min: 0, max: 1_000_000_000, decimals: 2 },
+  amount: { min: 0, max: 1_000_000_000, decimals: 0 },
   payMonths: { min: 1, max: 24, decimals: 2 },
   hours: { min: 0.01, max: 24, decimals: 2 },
   days: { min: 0.01, max: 7, decimals: 2 },
   monthlyHours: { min: 0.01, max: 744, decimals: 2 },
   overtimeHours: { min: 0, max: 744, decimals: 2 },
   deduction: { min: 0, max: 100, decimals: 2 },
-  rate: { min: 0.000001, max: 10_000, decimals: 12 },
-  inverseRate: { min: 0.01, max: 100_000_000, decimals: 12 },
+  rate: { min: 0.01, max: 10_000, decimals: 2 },
 };
 
 export const EXPENSES = {
@@ -26,7 +25,6 @@ export const DEFAULT_SALARY = {
   yearEnd: 0, performance: 0, other: 0, overtimePay: 0, overtimeHours: 0,
   ...DEFAULT_ASSUMPTIONS,
 };
-export const DEFAULT_OFFER = { amount: 0, yearEnd: 0, overtimePay: 0, overtimeHours: 0 };
 
 export function parseNumber(input, rule, blank = null) {
   if (typeof input === 'number') {
@@ -80,14 +78,6 @@ export function calculateSalary({
   };
 }
 
-export function calculateOffer(offer, assumptions) {
-  return calculateSalary({ ...DEFAULT_SALARY, ...offer, ...assumptions });
-}
-
-export function difference(value, reference) {
-  return { amount: value - reference, percent: reference === 0 ? null : (value - reference) / reference * 100 };
-}
-
 export function calculateBudget(income, expenses) {
   const expense = Object.values(expenses).reduce((sum, amount) => sum + amount, 0);
   const monthlySavings = income - expense;
@@ -105,20 +95,47 @@ export function toCny(jpy, rate) {
   return jpy * (rate / 100);
 }
 
-export function scenarioRates(rate) {
-  const min = Math.max(RULES.rate.min, Number((rate * 0.85).toPrecision(14)));
-  const max = Math.min(RULES.rate.max, Number((rate * 1.15).toPrecision(14)));
-  const stops = [min, (2 * min + rate) / 3, (min + 2 * rate) / 3, rate,
-    (2 * rate + max) / 3, (rate + 2 * max) / 3, max];
-  return [...new Set(stops.map(stop => stop === rate ? rate : Number(stop.toFixed(12))))];
+export function budgetIncome(salary, budget) {
+  if (budget.incomeMode === 'manual') return budget.income;
+  return budget.incomeMode === 'fixed' ? salary?.net.fixedMonth : salary?.net.averageMonth;
 }
 
-export function simulateRates(net, rate) {
-  return scenarioRates(rate).map(value => ({
-    rate: value,
-    current: value === rate,
-    month: toCny(net.averageMonth, value),
-    annual: toCny(net.annual, value),
-    delta: toCny(net.averageMonth, value - rate),
-  }));
+export function quotedRate(rate, direction) {
+  return direction === 'inverse' ? inverseRate(rate) : rate;
+}
+
+const rateFormatter = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false,
+});
+export const formatRate = value => rateFormatter.format(value);
+
+export function scenarioRates(rate, direction) {
+  const current = quotedRate(rate, direction);
+  const ideal = current * 0.045;
+  const scale = 10 ** Math.floor(Math.log10(ideal));
+  const step = Math.max(0.01, [1, 2, 5, 10].find(n => n * scale >= ideal * 0.8) * scale);
+  const { min, max } = RULES.rate;
+  const center = Math.round(current / step);
+  const quotes = new Map();
+  for (let offset = -3; offset <= 3; offset += 1) {
+    const rounded = formatRate((center + offset) * step);
+    const value = Number(rounded);
+    if (value >= min && value <= max) quotes.set(rounded, value);
+  }
+  // Keep the exact active rate behind its two-decimal label.
+  quotes.set(formatRate(current), current);
+  return [...quotes.values()].sort((a, b) => a - b);
+}
+
+export function simulateRates(net, rate, direction) {
+  const current = quotedRate(rate, direction);
+  return scenarioRates(rate, direction).map(quote => {
+    const active = quote === current;
+    const direct = active ? rate : quotedRate(quote, direction);
+    return {
+      quote, current: active,
+      month: toCny(net.averageMonth, direct),
+      annual: toCny(net.annual, direct),
+    };
+  });
 }

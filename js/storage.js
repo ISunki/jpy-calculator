@@ -1,4 +1,4 @@
-import { DEFAULT_ASSUMPTIONS, DEFAULT_OFFER, DEFAULT_SALARY, EXPENSES, parseNumber, RULES } from './calculator.js';
+import { DEFAULT_ASSUMPTIONS, DEFAULT_SALARY, EXPENSES, parseNumber, RULES } from './calculator.js';
 import { validateQuote, validRate } from './exchange.js';
 
 export const SETTINGS_KEY = 'jpy-calculator:settings:v3';
@@ -8,12 +8,8 @@ export const LEGACY_KEY = 'jpy_cfg_v2';
 export function defaultSettings() {
   return {
     salary: { ...DEFAULT_SALARY },
-    comparisons: {
-      count: 2, ...DEFAULT_ASSUMPTIONS,
-      offers: Array.from({ length: 3 }, () => ({ ...DEFAULT_OFFER })),
-    },
     budget: { incomeMode: 'salary', income: 0, expenses: Object.fromEntries(Object.keys(EXPENSES).map(key => [key, 0])) },
-    theme: 'system', manualRate: null,
+    theme: 'system', manualRate: null, scenarioDirection: 'inverse',
   };
 }
 
@@ -34,11 +30,11 @@ function assumptionSettings(raw) {
 export function normalizeSettings(raw, legacy) {
   const next = defaultSettings();
   const salary = raw?.salary;
-  const comparisons = raw?.comparisons;
   if (!salary && legacy && typeof legacy === 'object' && !Array.isArray(legacy)) {
     next.salary.payMode = 'months';
     next.salary.payMonths = parseNumber(legacy.months, RULES.payMonths) ?? 18;
-    next.salary.amount = parseNumber(legacy.jpy, RULES.amount) ?? next.salary.amount;
+    const formerAmount = parseNumber(legacy.jpy, { ...RULES.amount, decimals: 2 });
+    if (formerAmount !== null) next.salary.amount = Math.round(formerAmount);
     next.salary.basis = legacy.taxMode === false ? 'net' : 'gross';
   } else {
     Object.assign(next.salary, assumptionSettings(salary), {
@@ -52,22 +48,14 @@ export function normalizeSettings(raw, legacy) {
       next.salary[key] = parseNumber(salary?.[key], RULES.amount) ?? next.salary[key];
     }
   }
-  Object.assign(next.comparisons, assumptionSettings(comparisons), { count: comparisons?.count === 3 ? 3 : 2 });
-  if (Array.isArray(comparisons?.offers)) {
-    for (const [index, offer] of next.comparisons.offers.entries()) {
-      for (const key of Object.keys(offer)) {
-        const rule = key === 'overtimeHours' ? RULES.overtimeHours : RULES.amount;
-        offer[key] = parseNumber(comparisons.offers[index]?.[key], rule) ?? offer[key];
-      }
-    }
-  }
   const budget = raw?.budget;
-  next.budget.incomeMode = choice(budget?.incomeMode, ['salary', 'manual'], 'salary');
+  next.budget.incomeMode = choice(budget?.incomeMode, ['salary', 'fixed', 'manual'], 'salary');
   next.budget.income = parseNumber(budget?.income, RULES.amount) ?? 0;
   for (const key of Object.keys(EXPENSES)) {
     next.budget.expenses[key] = parseNumber(budget?.expenses?.[key], RULES.amount) ?? 0;
   }
   next.theme = choice(raw?.theme, ['system', 'light', 'dark'], 'system');
+  next.scenarioDirection = choice(raw?.scenarioDirection, ['direct', 'inverse'], 'inverse');
   next.manualRate = validRate(raw?.manualRate) ? raw.manualRate : null;
   return next;
 }

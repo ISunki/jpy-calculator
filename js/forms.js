@@ -56,7 +56,8 @@ export function numberField(id, title, { suffix, note, placeholder } = {}) {
 }
 
 export function numberError(rule) {
-  return `请输入 ${rule.min.toLocaleString('zh-CN', { maximumFractionDigits: 6 })} 至 ${rule.max.toLocaleString('zh-CN')} 的数字，最多 ${rule.decimals} 位小数。`;
+  const range = `${rule.min.toLocaleString('zh-CN')} 至 ${rule.max.toLocaleString('zh-CN')}`;
+  return rule.decimals ? `请输入 ${range} 的数字，最多 ${rule.decimals} 位小数。` : `请输入 ${range} 的整数。`;
 }
 
 export function mountForms(get, onChange) {
@@ -83,6 +84,7 @@ export function mountForms(get, onChange) {
   }
   function number(scope, target, key, title, rule, options = {}) {
     const entry = numberField(`${scope}-${key}`, title, options);
+    if (!rule.decimals) entry.input.inputMode = 'numeric';
     entry.sync = () => {
       entry.input.value = target()[key] ?? '';
       if (options.hideZero && target()[key] === 0) entry.input.value = '';
@@ -101,7 +103,6 @@ export function mountForms(get, onChange) {
   }
 
   const salary = () => get().salary;
-  const comparison = () => get().comparisons;
   const budget = () => get().budget;
   const income = (scope, target, key, title, options = {}) => number(scope, target, key, title, RULES.amount, { suffix: '円', ...options });
   const mode = select('salary', salary, 'basis', '输入口径', [['gross', '税前'], ['net', '税后']]);
@@ -147,31 +148,13 @@ export function mountForms(get, onChange) {
   const salaryAssumptions = assumptions('salary', salary, salaryAdvanced);
   bindings.set('salary', [mode, unit, amount, payMode, months, yearEnd, performance, ...salaryOvertime, other, ...salaryAssumptions.entries]);
 
-  const count = select('comparison', comparison, 'count', '方案数量', [[2, '2 个方案'], [3, '3 个方案']]);
-  byId('offer-count').append(count.wrapper);
-  const offers = ['A', 'B', 'C'].map((name, index) => {
-    const target = () => comparison().offers[index];
-    const scope = `offer-${name}`;
-    const wrapper = element('fieldset', 'offer');
-    const stack = element('div', 'form-stack');
-    const base = income(scope, target, 'amount', '税前基本月薪', { hideZero: true, placeholder: '0' });
-    const bonus = income(scope, target, 'yearEnd', '税前年终奖金', { hideZero: true, placeholder: '0' });
-    const overtimeFields = overtime(scope, target);
-    stack.append(base.wrapper, bonus.wrapper, group(...overtimeFields));
-    wrapper.append(element('legend', '', `方案 ${name}`), stack);
-    byId('offer-fields').append(wrapper);
-    bindings.set(scope, [base, bonus, ...overtimeFields]);
-    return wrapper;
-  });
-  const comparisonAssumptions = assumptions('comparison', comparison, byId('comparison-advanced'));
-  bindings.set('comparison', [count, ...comparisonAssumptions.entries]);
-
-  const incomeMode = select('budget', budget, 'incomeMode', '月到手收入来源', [['salary', '使用平均每月到手'], ['manual', '手动输入']]);
+  const incomeMode = select('budget', budget, 'incomeMode', '月到手收入来源', [['salary', '使用平均每月到手（含奖金）'], ['fixed', '使用固定月薪到手（不含奖金）'], ['manual', '手动输入']]);
   const manualIncome = income('budget', budget, 'income', '每月到手收入', { hideZero: true, placeholder: '0' });
   const expenseFields = Object.entries(EXPENSES).map(([key, label]) => (
     income('expense', () => budget().expenses, key, label, { hideZero: true, placeholder: '0' })
   ));
-  byId('budget-fields').append(incomeMode.wrapper, manualIncome.wrapper, group(...expenseFields));
+  const budgetSourceNote = element('p', 'hint');
+  byId('budget-fields').append(incomeMode.wrapper, budgetSourceNote, manualIncome.wrapper, group(...expenseFields));
   bindings.set('budget', [incomeMode, manualIncome, ...expenseFields]);
 
   return {
@@ -189,8 +172,10 @@ export function mountForms(get, onChange) {
       months.wrapper.hidden = data.payMode !== 'months';
       bonuses.hidden = data.payMode !== 'itemized';
       salaryAssumptions.visibility();
-      comparisonAssumptions.visibility();
-      offers[2].hidden = comparison().count !== 3;
+      budgetSourceNote.hidden = budget().incomeMode === 'manual';
+      budgetSourceNote.textContent = budget().incomeMode === 'fixed'
+        ? '使用基本月薪和每月固定残业代的到手金额。'
+        : '使用全年到手收入除以 12。';
       manualIncome.wrapper.hidden = budget().incomeMode !== 'manual';
     },
   };

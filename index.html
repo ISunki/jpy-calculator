@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="估算在日本工作的到手收入，比较薪资方案，并查看日元兑人民币换算及储蓄。">
-  <meta name="theme-color" content="#f3f5fa">
+  <meta name="description" content="估算在日本工作的到手收入、人民币换算及储蓄。">
+  <meta name="theme-color" content="#f2f5f0">
   <meta name="apple-mobile-web-app-title" content="日元薪资">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>日元薪资计算器</title>
@@ -18,12 +18,9 @@
   <a class="skip" href="#main">跳到主要内容</a>
   <header class="topbar">
     <div class="shell topbar-inner">
-      <a class="brand" href="#main"><img src="./assets/icon-192.png" width="38" height="38" alt=""><span>日元薪资计算器</span></a>
+      <a class="brand" href="#main"><img src="./assets/icon-192.png" width="36" height="36" alt=""><span>日元薪资</span></a>
       <nav aria-label="功能导航">
-        <a href="#salary">薪资计算</a>
-        <a href="#exchange">汇率</a>
-        <a href="#comparison">方案对比</a>
-        <a href="#budget">生活成本</a>
+        <a href="#salary">薪资</a><a href="#exchange">参考汇率</a><a href="#scenario">汇率模拟</a><a href="#budget">储蓄</a>
       </nav>
       <label class="theme-select"><span class="sr-only">界面主题</span><select id="theme">
         <option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option>
@@ -35,87 +32,92 @@
     <noscript><p class="notice">请启用 JavaScript 以使用计算器。</p></noscript>
     <div class="notice update" id="update" hidden><span>新版已就绪，应用后会重新加载页面。</span><button type="button" id="apply-update">应用更新</button></div>
     <div class="page-heading">
-      <div><h1>日元薪资分析</h1><p>估算在日本工作的到手收入、人民币折算与储蓄。</p></div>
-      <div class="actions">
-        <button type="button" id="copy">复制结果</button>
-        <button type="button" id="export" class="primary">导出 CSV</button>
-      </div>
+      <h1>薪资与储蓄</h1>
+      <div class="actions"><button type="button" id="copy">复制结果</button><button type="button" id="export" class="primary">导出 CSV</button></div>
     </div>
 
-    <div class="dashboard">
+    <section class="hero" aria-labelledby="result-title">
+      <div class="hero-primary">
+        <div class="hero-top"><h2 id="result-title">平均每月到手</h2><span id="hero-basis" class="hero-badge">税后估算</span></div>
+        <div aria-live="polite" aria-atomic="true">
+          <div class="hero-amount" id="hero-jpy">—</div>
+          <div class="hero-cny" id="hero-cny">—</div>
+        </div>
+      </div>
+      <dl class="hero-metrics">
+        <div><dt>固定月薪到手</dt><dd id="fixed-net">—</dd><dd id="fixed-net-cny"></dd></div>
+        <div><dt>全年到手</dt><dd id="annual-net">—</dd><dd id="annual-net-cny"></dd></div>
+        <div><dt>折算到手时薪</dt><dd id="hourly-net">—</dd><dd id="hourly-net-cny"></dd></div>
+      </dl>
+    </section>
+
+    <div class="salary-grid">
       <section class="card salary-card" id="salary" aria-labelledby="salary-title">
-        <div class="card-heading"><h2 id="salary-title">薪资设置</h2><span class="tag">JPY</span></div>
+        <div class="card-heading"><h2 id="salary-title">薪资设置</h2></div>
         <div id="salary-fields" class="form-stack"></div>
         <details class="advanced">
-          <summary>高级设置</summary>
+          <summary>工时、税费和其他收入</summary>
           <div id="salary-advanced" class="form-stack"></div>
         </details>
         <p id="salary-error" class="error" role="status" hidden></p>
-      </section>
-
-      <section class="card exchange-card" id="exchange" aria-labelledby="exchange-title">
-        <div class="card-heading"><h2 id="exchange-title">日元兑人民币</h2><span class="rate-status" id="rate-kind"></span></div>
-        <div class="form-grid" id="rate-fields"></div>
-        <label class="slider-label" for="rate-slider">模拟汇率</label>
-        <input type="range" id="rate-slider" step="any">
-        <div class="slider-ends" aria-hidden="true"><span id="slider-min"></span><span id="slider-max"></span></div>
-        <div class="rate-actions">
-          <button type="button" id="restore-rate">恢复最新汇率</button>
-          <button type="button" id="refresh-rate">刷新汇率</button>
+        <div class="salary-total" aria-live="polite" aria-atomic="true">
+          <div><h3>税前年收</h3><p class="hint" id="salary-gross-note"></p></div>
+          <div><strong id="salary-gross-annual">—</strong><span id="salary-gross-cny"></span></div>
         </div>
-        <p class="hint" id="rate-message" role="status"></p>
-        <dl class="rate-meta" id="rate-meta">
-          <div><dt>数据来源</dt><dd id="rate-source"></dd></div>
-          <div><dt>数据日期</dt><dd id="rate-date"></dd></div>
-          <div><dt>获取时间</dt><dd id="rate-fetched"></dd></div>
-        </dl>
-        <p class="hint">汇率为参考数据，换汇时以服务商报价为准。</p>
       </section>
 
-      <div class="result-stack">
-        <section class="hero" aria-labelledby="result-title">
-          <div class="hero-top"><h2 id="result-title">平均每月到手</h2><span id="hero-basis" class="hero-badge">估算</span></div>
-          <div aria-live="polite" aria-atomic="true">
-            <div class="hero-amount" id="hero-jpy">—</div>
-            <div class="hero-cny" id="hero-cny">—</div>
-          </div>
-          <dl class="hero-metrics">
-            <div><dt>全年到手</dt><dd id="annual-net"></dd><dd id="annual-net-cny"></dd></div>
-            <div><dt>折算到手时薪</dt><dd id="hourly-net"></dd><dd id="hourly-net-cny"></dd></div>
-          </dl>
-        </section>
-
-        <section class="card summary-card" aria-labelledby="summary-title">
-          <div class="card-heading"><h2 id="summary-title">收入明细</h2><span id="hours-summary" class="hint"></span></div>
-          <div id="salary-results"></div>
-        </section>
-
-        <section class="card scenario-card" aria-labelledby="scenario-title">
-          <div class="card-heading"><h2 id="scenario-title">汇率模拟</h2><span id="chart-current" class="tag"></span></div>
-          <p class="hint card-caption">观察汇率变化对人民币到手收入的影响。</p>
-          <div id="rate-chart" role="img" aria-label="平均每月到手人民币金额，明细见下表"></div>
-          <div id="scenario-results"></div>
-        </section>
-      </div>
+      <section class="card summary-card" aria-labelledby="summary-title">
+        <div class="card-heading"><h2 id="summary-title">收入明细</h2><span id="hours-summary" class="tag"></span></div>
+        <div id="salary-results"></div>
+      </section>
     </div>
 
-    <section id="comparison" class="card module" aria-labelledby="comparison-title">
-      <div class="card-heading">
-        <div><h2 id="comparison-title">薪资方案对比</h2><p class="hint">统一工时和扣除比例后，比较 2 至 3 个工作机会。</p></div>
-        <div id="offer-count"></div>
+    <section class="card exchange-card" id="exchange" aria-labelledby="exchange-title">
+      <div class="card-heading"><h2 id="exchange-title">日元兑人民币汇率</h2><span class="rate-status" id="rate-kind"></span></div>
+      <div class="section-grid">
+        <div>
+          <div class="form-grid rate-fields" id="rate-fields"></div>
+          <div class="rate-actions">
+            <button type="button" id="refresh-rate">刷新参考汇率</button><button type="button" id="restore-rate">恢复最新汇率</button>
+          </div>
+          <p class="hint" id="rate-message" role="status"></p>
+        </div>
+        <div class="exchange-source">
+          <dl class="rate-meta" id="rate-meta">
+            <div><dt>数据来源</dt><dd id="rate-source"></dd></div>
+            <div><dt>数据日期</dt><dd id="rate-date"></dd></div>
+            <div><dt>获取时间</dt><dd id="rate-fetched"></dd></div>
+          </dl>
+          <p class="hint">换汇时以服务商报价为准。</p>
+        </div>
       </div>
-      <div class="offer-grid" id="offer-fields"></div>
-      <details class="advanced">
-        <summary>对比工时与税费设置</summary>
-        <div id="comparison-advanced" class="form-stack"></div>
-      </details>
-      <p id="comparison-error" class="error" role="status" hidden></p>
-      <div id="comparison-results"></div>
     </section>
 
-    <section id="budget" class="card module" aria-labelledby="budget-title">
-      <div class="card-heading"><div><h2 id="budget-title">生活成本与储蓄</h2><p class="hint">填写你预计的月支出，计算每月和全年的储蓄。</p></div><span class="tag">JPY</span></div>
-      <div class="budget-grid">
+    <section class="card scenario-card" id="scenario" aria-labelledby="scenario-title">
+      <div class="card-heading">
+        <h2 id="scenario-title">汇率模拟</h2>
+        <fieldset class="quote-switch">
+          <legend class="sr-only">模拟汇率报价方向</legend>
+          <label><input class="sr-only" type="radio" name="scenario-direction" value="inverse" checked><span>1 元兑日元</span></label>
+          <label><input class="sr-only" type="radio" name="scenario-direction" value="direct"><span>100 円兑人民币</span></label>
+        </fieldset>
+      </div>
+      <div class="section-grid scenario-grid">
+        <div class="scenario-chart">
+          <div class="chart-heading"><h3>月均到手 · 人民币</h3><span id="chart-current" class="tag"></span></div>
+          <div id="rate-chart" role="img" aria-label="各汇率下的月均到手人民币，明细见表格"><canvas aria-hidden="true"></canvas></div>
+          <label class="slider-label" for="rate-slider">调整模拟汇率</label>
+          <input type="range" id="rate-slider" step="0.01" aria-describedby="slider-note">
+          <div class="slider-ends" aria-hidden="true"><span id="slider-min"></span><span id="slider-max"></span></div>
+          <p class="hint" id="slider-note">调整后，薪资和储蓄按模拟汇率折算。</p>
+        </div>
+        <div id="scenario-results"></div>
+      </div>
+    </section>
+
+    <section id="budget" class="card" aria-labelledby="budget-title">
+      <div class="card-heading"><h2 id="budget-title">生活成本与储蓄</h2></div>
+      <div class="section-grid budget-grid">
         <div id="budget-fields" class="form-stack"></div>
         <div><p id="budget-error" class="error" role="status" hidden></p><div id="budget-results"></div></div>
       </div>
