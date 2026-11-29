@@ -2,7 +2,7 @@ import { budgetIncome, calculateBudget, calculateSalary, formatRate, inverseRate
 import { effectiveRate, fetchLatestRate, PROVIDERS, validRate } from './exchange.js';
 import { byId, element, mountForms, numberError, numberField, setFieldError } from './forms.js';
 import { createStorage, defaultSettings } from './storage.js';
-import { RATE_LABELS, renderBudget, renderSalary, renderScenario, repaintScenarioChart, reportRows } from './views.js';
+import { RATE_LABELS, renderBudget, renderSalary, renderScenario, repaintScenarioChart } from './views.js';
 
 const storage = createStorage();
 let settings = storage.loadSettings();
@@ -11,7 +11,7 @@ let fetchedInSession = false;
 let request = null;
 let requestGeneration = 0;
 let requestFailed = false;
-let currentReport;
+let lastScenario;
 
 const forms = mountForms(() => settings, change);
 const rateFields = [
@@ -122,7 +122,6 @@ function renderRate({ kind }) {
   const fetched = quote ? displayTime.format(quote.fetchedAt) : '—';
   byId('rate-date').textContent = date;
   byId('rate-fetched').textContent = fetched;
-  return [RATE_LABELS[kind], provider?.name, quote && date, quote && fetched].filter(Boolean).join(' · ');
 }
 
 function error(id, message) {
@@ -134,7 +133,7 @@ function error(id, message) {
 function render() {
   forms.visibility();
   const rate = activeRate();
-  const rateLabel = renderRate(rate);
+  renderRate(rate);
   const salaryInvalid = forms.invalid('salary');
   const salary = salaryInvalid ? null : calculateSalary(settings.salary);
   error('salary-error', salary ? '' : salaryInvalid ? '请更正标记的薪资设置。' : '常规工时和额外残业合计须在 744 小时以内。');
@@ -145,15 +144,16 @@ function render() {
   error('budget-error', invalidBudget ? '请更正标记的收支金额。' : budget ? '' : '请填写有效的薪资，或手动输入月到手收入。');
 
   const direction = settings.scenarioDirection;
-  const scenarioChanged = !currentReport || currentReport.rate !== rate.rate || currentReport.direction !== direction
-    || currentReport.salary?.net.annual !== salary?.net.annual;
-  const scenario = scenarioChanged ? (salary ? simulateRates(salary.net, rate.rate, direction) : []) : currentReport.scenario;
+  const annual = salary?.net.annual;
   renderSalary(salary, rate.rate);
-  if (scenarioChanged) renderScenario(scenario, rate.rate, direction);
+  if (!lastScenario || lastScenario.rate !== rate.rate || lastScenario.direction !== direction || lastScenario.annual !== annual) {
+    const rows = salary ? simulateRates(salary.net, rate.rate, direction) : [];
+    renderScenario(rows, rate.rate, direction);
+    lastScenario = { rate: rate.rate, direction, annual };
+  }
   renderBudget(budget, rate.rate);
   byId('storage-status').textContent = !storage.available ? '浏览器存储不可用，本次输入无法自动保存。'
     : storage.recovered ? '已用有效的可读数据或默认值恢复本页设置。' : '';
-  currentReport = { salary, budget, scenario, direction, rate: rate.rate, rateLabel };
 }
 
 async function refreshRate() {
@@ -217,34 +217,6 @@ function feedback(message) {
   clearTimeout(feedbackTimer);
   feedbackTimer = setTimeout(() => { notice.hidden = true; }, 3500);
 }
-
-byId('copy').addEventListener('click', async () => {
-  const lines = reportRows(currentReport).map(row => row.join('\t')).join('\n');
-  try {
-    await navigator.clipboard.writeText(lines);
-    feedback('计算结果已复制。');
-  } catch {
-    const dialog = byId('copy-dialog');
-    const text = byId('copy-text');
-    text.value = lines;
-    dialog.showModal();
-    text.focus();
-    text.select();
-  }
-});
-
-byId('export').addEventListener('click', () => {
-  const csv = reportRows(currentReport).map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\r\n');
-  const link = element('a');
-  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' }));
-  link.href = url;
-  link.download = 'jpy-salary-results.csv';
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
-  feedback('CSV 已生成。');
-});
 
 byId('reset').addEventListener('click', () => {
   if (!window.confirm('清除本设备上的薪资、开支、汇率和主题设置？')) return;
