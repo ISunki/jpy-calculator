@@ -4,11 +4,8 @@ export const DEFAULT_RATE = 4.3;
 const DAY = 86_400_000;
 
 export const PROVIDERS = {
-  exchange: {
-    name: 'ExchangeRate-API', attribution: 'Rates By Exchange Rate API',
-    link: 'https://www.exchangerate-api.com', url: 'https://open.er-api.com/v6/latest/JPY',
-  },
-  frankfurter: { name: 'Frankfurter', link: 'https://frankfurter.dev', url: 'https://api.frankfurter.dev/v1/latest?base=JPY&symbols=CNY' },
+  exchange: { url: 'https://open.er-api.com/v6/latest/JPY' },
+  frankfurter: { url: 'https://api.frankfurter.dev/v1/latest?base=JPY&symbols=CNY' },
 };
 
 export function validRate(value) {

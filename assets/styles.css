@@ -132,15 +132,12 @@ main section[id] { scroll-margin-block-start: .65rem; }
 .salary-total span { display: block; color: var(--muted); font-size: .84rem; }
 .salary-total > div:last-child { text-align: end; margin-inline-start: auto; }
 .section-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.85rem, 3vw, 2.2rem); align-items: start; }
-.exchange-source { border-left: 1px solid var(--line); padding-inline-start: clamp(.85rem, 2.4vw, 1.8rem); min-width: 0; }
-.rate-meta { margin-bottom: .4rem; }
-.rate-meta div { display: grid; grid-template-columns: 4.4rem 1fr; gap: .35rem; padding-block: .22rem; }
-.rate-meta dt, .rate-meta dd { font-size: .875rem; overflow-wrap: anywhere; }
-.rate-meta dt { color: var(--muted); }
+.exchange-inputs { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem 1rem; }
+.rate-time { font-variant-numeric: tabular-nums; align-self: center; }
 .rate-fields input { font-size: 1.13rem; font-weight: 680; }
-.rate-actions { margin-top: .65rem; }
+.rate-reset { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; font-size: 1.55rem; line-height: 1; }
 #rate-message:not(:empty) { margin-top: .4rem; }
-.scenario-card { border-top: 3px solid var(--accent); }
+.exchange-scenario { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
 .scenario-grid { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: var(--gap); }
 .scenario-grid > div { min-width: 0; }
 .quote-switch {
@@ -154,7 +151,6 @@ main section[id] { scroll-margin-block-start: .65rem; }
 .quote-switch input:checked + span { color: var(--text); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .quote-switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
 .scenario-chart { padding: .85rem; border: 1px solid var(--line); border-radius: 12px; background: var(--field); }
-.chart-heading h3 { font-size: .86rem; color: var(--muted); }
 #rate-chart { margin-block: .35rem .3rem; }
 #rate-chart canvas { display: block; width: 100%; height: clamp(115px, 15vw, 160px); }
 .slider-label { margin-top: .45rem; margin-bottom: 0; }
@@ -188,9 +184,9 @@ tr.current > * { background: var(--accent-soft); color: var(--accent); }
   .hero-metrics { border-top: 1px solid #a8cbbb58; padding-top: .8rem; }
   .hero-metrics div:first-child { border-left: 0; padding-left: 0; }
   .section-grid, .scenario-grid { grid-template-columns: minmax(0, 1fr); }
-  .exchange-source { border-left: 0; border-top: 1px solid var(--line); padding-inline-start: 0; padding-top: .55rem; }
 }
 @media (max-width: 590px) {
+  .exchange-inputs { grid-template-columns: minmax(0, 1fr); }
   th, td { padding: .49rem .35rem; }
 }
 @media (max-width: 350px) {

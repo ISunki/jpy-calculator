@@ -106,7 +106,10 @@ test('each quote direction adds the exact current scenario and uses the same unr
   }
   assert.equal(direct.find(row => row.current).quote, rate);
   assert.equal(inverse.find(row => row.current).quote, inverseRate(rate));
-  assert.ok([23, 24, 25].every(quote => inverse.some(row => row.quote === quote)));
+  assert.deepEqual(inverse.map(row => formatRate(row.quote)), ['22.00', '23.00', '23.91', '24.00', '25.00']);
+  assert.deepEqual(direct.map(row => row.month), inverse.map(row => row.month).reverse());
+  assert.deepEqual(scenarioRates(inverseRate(23.95), 'inverse').map(formatRate), ['22.00', '23.00', '23.95', '24.00', '25.00']);
+  assert.deepEqual(scenarioRates(inverseRate(24), 'inverse').map(formatRate), ['22.00', '23.00', '24.00', '25.00', '26.00']);
   assert.ok(inverse[0].month > inverse.at(-1).month);
   assert.ok(direct[0].month < direct.at(-1).month);
   assert.equal(scenarioRates(RULES.rate.min, 'direct')[0], RULES.rate.min);
