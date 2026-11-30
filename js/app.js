@@ -1,6 +1,6 @@
 import { budgetIncome, calculateBudget, calculateSalary, formatRate, inverseRate, parseNumber, quotedRate, RULES, scenarioRates, simulateRates } from './calculator.js';
-import { effectiveRate, fetchLatestRate, PROVIDERS, validRate } from './exchange.js';
-import { byId, element, mountForms, numberError, numberField, setFieldError } from './forms.js';
+import { effectiveRate, fetchLatestRate, validRate } from './exchange.js';
+import { byId, mountForms, numberError, numberField, setFieldError } from './forms.js';
 import { createStorage, defaultSettings } from './storage.js';
 import { RATE_LABELS, renderBudget, renderSalary, renderScenario, repaintScenarioChart } from './views.js';
 
@@ -59,6 +59,7 @@ function syncSlider(rebase = true) {
     const stops = scenarioRates(rate, direction);
     slider.min = byId('slider-min').textContent = formatRate(stops[0]);
     slider.max = byId('slider-max').textContent = formatRate(stops.at(-1));
+    slider.disabled = slider.min === slider.max;
   }
   slider.value = current;
   slider.setAttribute('aria-valuetext', direction === 'inverse' ? `1 元兑 ${current} 日元` : `100 日元兑 ${current} 元`);
@@ -97,31 +98,21 @@ slider.addEventListener('input', () => {
 });
 
 const displayTime = new Intl.DateTimeFormat('zh-CN', {
-  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
 });
 
 function renderRate({ kind }) {
   const status = byId('rate-kind');
   status.dataset.kind = kind;
   status.textContent = RATE_LABELS[kind];
-  byId('refresh-rate').disabled = Boolean(request);
+  byId('reset-rate').disabled = Boolean(request) && settings.manualRate === null;
   let message = '';
   if (!navigator.onLine) message = '当前离线。';
   else if (request) message = '正在获取参考汇率…';
   else if (requestFailed) message = '暂时无法获取新的参考汇率。';
-  if (kind === 'manual') message += quote ? '正在使用模拟汇率。来源和日期对应最近的参考数据。' : '正在使用模拟汇率。';
   byId('rate-message').textContent = message;
-  const source = byId('rate-source');
-  const provider = quote && PROVIDERS[quote.provider];
-  if (provider) {
-    const link = element('a', '', provider.attribution ?? provider.name);
-    link.href = provider.link;
-    source.replaceChildren(link);
-  } else source.textContent = '内置参考值';
-  const date = !quote ? '—' : quote.provider === 'frankfurter' ? new Date(quote.asOf).toISOString().slice(0, 10) : displayTime.format(quote.asOf);
-  const fetched = quote ? displayTime.format(quote.fetchedAt) : '—';
-  byId('rate-date').textContent = date;
-  byId('rate-fetched').textContent = fetched;
+  byId('rate-fetched').textContent = quote ? displayTime.format(quote.fetchedAt) : '—';
+  byId('rate-credit').hidden = quote?.provider !== 'exchange';
 }
 
 function error(id, message) {
@@ -192,13 +183,12 @@ async function refreshRate() {
   }
 }
 
-byId('refresh-rate').addEventListener('click', refreshRate);
-byId('restore-rate').addEventListener('click', () => {
+byId('reset-rate').addEventListener('click', () => {
   settings.manualRate = null;
   syncRateInputs();
   syncSlider();
   change(true);
-  if (!fetchedInSession || requestFailed) refreshRate();
+  refreshRate();
 });
 window.addEventListener('online', refreshRate);
 window.addEventListener('offline', render);

@@ -1,5 +1,5 @@
 // Bump this version whenever a precached asset changes.
-const VERSION = '2.0.3';
+const VERSION = '2.0.4';
 const SCOPE = self.registration.scope;
 const CACHE_PREFIX = `jpy-calculator:${SCOPE}:`;
 const CACHE_NAME = CACHE_PREFIX + VERSION;

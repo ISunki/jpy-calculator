@@ -111,16 +111,14 @@ export const formatRate = value => rateFormatter.format(value);
 
 export function scenarioRates(rate, direction) {
   const current = quotedRate(rate, direction);
-  const ideal = current * 0.045;
-  const scale = 10 ** Math.floor(Math.log10(ideal));
-  const step = Math.max(0.01, [1, 2, 5, 10].find(n => n * scale >= ideal * 0.8) * scale);
-  const { min, max } = RULES.rate;
-  const center = Math.round(current / step);
+  // Compare the same whole-yen scenarios in either quote direction.
+  const center = Number(inverseRate(rate).toFixed(10));
+  const first = Math.max(Math.ceil(RULES.rate.min), Math.ceil(center - 2));
+  const last = Math.min(Math.floor(RULES.rate.max), Math.floor(center + 2));
   const quotes = new Map();
-  for (let offset = -3; offset <= 3; offset += 1) {
-    const rounded = formatRate((center + offset) * step);
-    const value = Number(rounded);
-    if (value >= min && value <= max) quotes.set(rounded, value);
+  for (let yen = first; yen <= last; yen += 1) {
+    const quote = direction === 'inverse' ? yen : inverseRate(yen);
+    quotes.set(formatRate(quote), quote);
   }
   // Keep the exact active rate behind its two-decimal label.
   quotes.set(formatRate(current), current);

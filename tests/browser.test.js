@@ -41,8 +41,10 @@ async function mockRates(context, rates = 'primary') {
   await context.addInitScript(({ rates, sample, localFallback }) => {
     const network = window.fetch.bind(window);
     window.mockRateMode = rates;
+    window.mockRateRequests = 0;
     window.fetch = (url, options) => {
       if (url === 'https://open.er-api.com/v6/latest/JPY') {
+        window.mockRateRequests += 1;
         return window.mockRateMode === 'primary' ? Promise.resolve(Response.json(sample)) : Promise.reject(new TypeError('offline provider'));
       }
       if (url === 'https://api.frankfurter.dev/v1/latest?base=JPY&symbols=CNY') {
@@ -129,9 +131,16 @@ test('manual conversions, chart, refresh, reload and reset are consistent', asyn
   await page.goto(origin + basePath);
   await textIs(page, '#rate-kind', '最新参考汇率');
   await textIs(page, '#chart-current', '1 元 ≈ 23.49 円');
-  for (const quote of ['23.00', '24.00', '25.00']) {
-    assert.match(await page.locator('#scenario-results').innerText(), new RegExp(quote.replace('.', '\\.')));
-  }
+  const exchange = page.locator('#exchange');
+  assert.equal(await exchange.getByRole('button').count(), 1);
+  assert.equal(await exchange.getByRole('button', { name: '重置汇率' }).count(), 1);
+  assert.doesNotMatch(await exchange.innerText(), /数据来源|数据日期|换汇时以服务商报价为准/);
+  assert.match(await exchange.locator('#rate-fetched').innerText(), /\d{4}[/年]/);
+  assert.equal(await page.locator('footer #rate-credit').isVisible(), true);
+  await page.locator('#rate-inverse').fill('23.95');
+  await textIs(page, '#chart-current', '1 元 ≈ 23.95 円');
+  const quotes = await exchange.locator('#scenario-results tbody th > span').allTextContents();
+  assert.deepEqual(quotes, ['22.00', '23.00', '23.95当前汇率', '24.00', '25.00']);
   await page.waitForFunction(() => {
     const canvas = document.querySelector('#rate-chart canvas');
     return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((pixel, index) => index % 4 === 3 && pixel > 0);
@@ -152,16 +161,15 @@ test('manual conversions, chart, refresh, reload and reset are consistent', asyn
   assert.equal(await page.locator('#rate-direct').getAttribute('aria-invalid'), 'true');
   await page.locator('#rate-direct').fill('8.13');
   assert.match(await page.locator('#scenario-results tr.current').innerText(), /8\.13.*当前汇率/s);
-  await page.locator('#refresh-rate').click();
-  await page.waitForFunction(() => !document.querySelector('#refresh-rate').disabled);
-  await textIs(page, '#rate-kind', '手动模拟汇率');
   await page.reload();
   await textIs(page, '#rate-kind', '手动模拟汇率');
   assert.equal(await page.locator('#rate-direct').inputValue(), '8.13');
   await textIs(page, '#chart-current', '100 円 ≈ 8.13 元');
 
-  await page.locator('#restore-rate').click();
+  const previousRequests = await page.evaluate(() => window.mockRateRequests);
+  await page.getByRole('button', { name: '重置汇率' }).click();
   await textIs(page, '#rate-kind', '最新参考汇率');
+  assert.equal(await page.evaluate(() => window.mockRateRequests), previousRequests + 1);
   assert.equal(await page.locator('#rate-direct').inputValue(), '4.26');
   await page.locator('#theme').selectOption('dark');
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
@@ -180,10 +188,11 @@ test('fallback and failure use data with the right provenance and still calculat
   const { page, mock } = await newPage(t, {}, 'fallback');
   await mock();
   await page.goto(origin + basePath);
-  await textIs(page, '#rate-source', 'Frankfurter');
-  await textIs(page, '#rate-date', '2026-01-02');
+  await textIs(page, '#rate-kind', '最新参考汇率');
+  assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).provider, QUOTE_KEY), 'frankfurter');
+  assert.equal(await page.locator('#rate-credit').isVisible(), false);
   await page.evaluate(() => { window.mockRateMode = 'error'; });
-  await page.locator('#refresh-rate').click();
+  await page.getByRole('button', { name: '重置汇率' }).click();
   await textIs(page, '#rate-kind', '历史缓存汇率');
   await textIs(page, '#rate-message', '暂时无法获取新的参考汇率。');
   assert.equal(await page.locator('#rate-direct').inputValue(), '4.10');
@@ -218,9 +227,11 @@ test('mobile layout, narrow viewport, keyboard focus and local data migration', 
   for (const width of [320, 768, 1366]) {
     await page.setViewportSize({ width, height: 850 });
     assert.equal(await page.evaluate(() => {
-      const exchange = document.querySelector('#exchange').getBoundingClientRect();
-      const scenario = document.querySelector('#scenario').getBoundingClientRect();
-      return exchange.bottom + 10 <= scenario.top && document.documentElement.scrollWidth <= innerWidth;
+      const exchange = document.querySelector('#exchange');
+      const scenario = document.querySelector('#scenario');
+      const inputs = exchange.querySelector('.exchange-inputs');
+      return exchange.contains(scenario) && inputs.getBoundingClientRect().bottom < scenario.getBoundingClientRect().top
+        && document.documentElement.scrollWidth <= innerWidth;
     }), true);
   }
   await page.setViewportSize({ width: 320, height: 740 });
@@ -267,6 +278,11 @@ test('manifest and offline cache work under the Pages subdirectory', { skip: eng
   await textIs(page, '#rate-kind', '历史缓存汇率');
   assert.equal(await page.locator('#rate-direct').inputValue(), '4.26');
   assert.equal(await page.locator('#scenario-results tr.current').count(), 1);
+  await page.locator('#rate-inverse').fill('20');
+  await textIs(page, '#rate-kind', '手动模拟汇率');
+  await page.getByRole('button', { name: '重置汇率' }).click();
+  await textIs(page, '#rate-kind', '历史缓存汇率');
+  assert.equal(await page.locator('#rate-direct').inputValue(), '4.26');
   await page.locator('#salary-amount').fill('0');
   await textIs(page, '#hero-jpy', '0 円');
 });
