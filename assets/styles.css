@@ -155,6 +155,48 @@ main section[id] { scroll-margin-block-start: .65rem; }
 #rate-chart canvas { display: block; width: 100%; height: clamp(115px, 15vw, 160px); }
 .slider-label { margin-top: .45rem; margin-bottom: 0; }
 input[type="range"] { display: block; width: 100%; margin: 0; min-height: 40px; accent-color: var(--accent); }
+.salary-slider {
+  --thumb-size: 20px;
+  container-type: inline-size;
+  padding: .65rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--field);
+}
+.salary-slider-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem .5rem; align-items: baseline; }
+.salary-slider-heading label { font-size: .875rem; font-weight: 650; }
+#salary-slider {
+  --fill: calc(var(--thumb-size) / 2 + (100% - var(--thumb-size)) * var(--position, 0));
+  --rail: linear-gradient(to right, var(--accent) var(--fill), var(--line) var(--fill));
+  appearance: none; -webkit-appearance: none; min-height: 44px; background: transparent; cursor: pointer;
+}
+#salary-slider::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: var(--rail); }
+#salary-slider::-moz-range-track { height: 5px; border-radius: 3px; background: var(--rail); }
+#salary-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; width: var(--thumb-size); height: var(--thumb-size); margin-top: -7.5px;
+  border: 2px solid var(--surface); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent);
+}
+#salary-slider::-moz-range-thumb {
+  box-sizing: border-box; width: var(--thumb-size); height: var(--thumb-size);
+  border: 2px solid var(--surface); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent);
+}
+.salary-ticks { display: flex; justify-content: space-between; height: 1.6rem; margin: -.45rem calc(var(--thumb-size) / 2) 0; }
+.salary-tick { position: relative; width: 1px; height: 4px; background: var(--muted); }
+.salary-tick.major { height: 8px; background: var(--accent); }
+.salary-tick-label {
+  display: none; position: absolute; top: 9px; inset-inline-start: 50%; transform: translateX(-50%);
+  white-space: nowrap; color: var(--muted); font-size: .77rem; font-variant-numeric: tabular-nums;
+}
+.salary-tick-label[data-density="anchor"] { display: block; }
+.salary-tick:first-child .salary-tick-label { inset-inline-start: 0; transform: none; }
+.salary-tick:last-child .salary-tick-label { inset-inline-start: auto; inset-inline-end: 0; transform: none; }
+.salary-slider #salary-slider-note { margin-top: .6rem; }
+@container (min-width: 25rem) {
+  .salary-tick-label[data-density="medium"] { display: block; }
+}
+@container (min-width: 37rem) {
+  .salary-tick-label { display: block; }
+}
 .slider-ends { display: flex; justify-content: space-between; margin-top: -.4rem; margin-bottom: .35rem; color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
 .table-wrap { overflow-x: auto; max-width: 100%; border-radius: 8px; }
 table { width: 100%; border-collapse: collapse; font-size: .875rem; text-align: right; }
