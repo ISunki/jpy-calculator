@@ -60,99 +60,6 @@ export function numberError(rule) {
   return rule.decimals ? `请输入 ${range} 的数字，最多 ${rule.decimals} 位小数。` : `请输入 ${range} 的整数。`;
 }
 
-const SALARY_SCALES = {
-  month: { min: 200_000, max: 800_000, step: 10_000, major: 50_000, period: '月薪' },
-  year: { min: 2_000_000, max: 8_000_000, step: 100_000, major: 500_000, period: '年薪' },
-};
-
-function salarySlider(amount, getSalary) {
-  const wrapper = element('div', 'salary-slider');
-  const heading = element('div', 'salary-slider-heading');
-  const label = element('label');
-  const steps = element('span', 'hint');
-  steps.id = 'salary-slider-steps';
-  heading.append(label, steps);
-
-  const input = element('input');
-  input.type = 'range';
-  label.htmlFor = input.id = 'salary-slider';
-  input.setAttribute('aria-describedby', 'salary-slider-steps salary-slider-note');
-  const ticks = element('div', 'salary-ticks');
-  ticks.setAttribute('aria-hidden', 'true');
-  const note = element('p', 'hint');
-  note.id = 'salary-slider-note';
-  wrapper.append(heading, input, ticks, note);
-
-  let scale;
-  function apply() {
-    amount.input.value = input.value;
-    amount.input.dispatchEvent(new Event('input', { bubbles: true }));
-  }
-  input.addEventListener('input', apply);
-  input.addEventListener('click', () => {
-    if (amount.invalid() || input.valueAsNumber !== getSalary().amount) apply();
-  });
-  input.addEventListener('keydown', event => {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const { min, max, major } = scale;
-    switch (event.key) {
-      case 'PageUp': input.value = Math.min(max, input.valueAsNumber + major); break;
-      case 'PageDown': input.value = Math.max(min, input.valueAsNumber - major); break;
-      case 'Home': input.value = min; break;
-      case 'End': input.value = max; break;
-      default: return;
-    }
-    event.preventDefault();
-    apply();
-  });
-
-  function drawTicks({ min, max, step, major }) {
-    const count = (max - min) / step;
-    const interval = major / step;
-    const marks = [];
-    for (let index = 0; index <= count; index += 1) {
-      const tick = element('span', 'salary-tick');
-      if (index % interval === 0) {
-        tick.classList.add('major');
-        const position = index / interval;
-        const value = element('span', 'salary-tick-label', `${(min + index * step) / 10_000}万`);
-        value.dataset.density = position % 4 === 0 || index === count ? 'anchor' : position % 2 === 0 ? 'medium' : 'all';
-        tick.append(value);
-      }
-      marks.push(tick);
-    }
-    ticks.replaceChildren(...marks);
-  }
-
-  return {
-    wrapper,
-    sync(salary) {
-      const next = SALARY_SCALES[salary.unit];
-      wrapper.hidden = !next;
-      if (!next) return;
-      const { min, max, step, major, period } = next;
-      if (scale !== next) {
-        scale = next;
-        input.min = min;
-        input.max = max;
-        input.step = step;
-        label.textContent = `滑动调整${period}`;
-        steps.textContent = `小刻度 ${step / 10_000} 万 · 大刻度 ${major / 10_000} 万`;
-        drawTicks(next);
-      }
-      const nearest = min + Math.round((salary.amount - min) / step) * step;
-      const value = Math.min(max, Math.max(min, nearest));
-      input.value = value;
-      input.style.setProperty('--position', (value - min) / (max - min));
-      input.setAttribute('aria-valuetext', `${value / 10_000} 万日元`);
-      note.textContent = amount.invalid() ? '拖动可重新选择有效金额。'
-        : salary.amount < min || salary.amount > max ? '超出滑杆范围，按手动金额计算。'
-        : salary.amount !== value ? '滑杆定位到最近刻度，按手动金额计算。' : '';
-      note.hidden = !note.textContent;
-    },
-  };
-}
-
 export function mountForms(get, onChange) {
   const bindings = new Map();
   const group = (...fields) => {
@@ -202,7 +109,6 @@ export function mountForms(get, onChange) {
   const unit = select('salary', salary, 'unit', '薪资周期', [['month', '月薪'], ['year', '年薪'], ['hour', '时薪']]);
   const amount = income('salary', salary, 'amount', '固定基本月薪');
   amount.wrapper.classList.add('salary-amount');
-  const slider = salarySlider(amount, salary);
   const payMode = select('salary', salary, 'payMode', '奖金计算方式', [['itemized', '单独输入奖金'], ['months', '按年发薪月数']]);
   const months = number('salary', salary, 'payMonths', '年发薪月数', RULES.payMonths, {
     suffix: '月', note: '月数只用于基本薪资。切换至此方式时停用年终和绩效奖金。',
@@ -217,7 +123,7 @@ export function mountForms(get, onChange) {
   const salaryOvertime = overtime('salary', salary);
   const other = income('salary', salary, 'other', '其他年度收入', { hideZero: true, placeholder: '0' });
   const salaryNote = element('p', 'hint');
-  byId('salary-fields').append(group(mode, unit), amount.wrapper, slider.wrapper, salaryNote, payMode.wrapper, months.wrapper, bonuses);
+  byId('salary-fields').append(group(mode, unit), amount.wrapper, salaryNote, payMode.wrapper, months.wrapper, bonuses);
 
   function assumptions(scope, target, mount) {
     const mode = select(scope, target, 'deductionMode', '税费估算', [['simple', '统一扣除 20%'], ['custom', '自定义扣除比例']]);
@@ -262,7 +168,6 @@ export function mountForms(get, onChange) {
       const data = salary();
       const period = { month: '月薪', year: '年薪', hour: '时薪' }[data.unit];
       amount.label.textContent = `${data.basis === 'gross' ? '税前' : '税后'}固定基本${period}`;
-      slider.sync(data);
       salaryNote.textContent = `基本薪资与另填收入分开计算。下方金额均按${data.basis === 'gross' ? '税前' : '税后'}填写。`;
       months.wrapper.hidden = data.payMode !== 'months';
       bonuses.hidden = data.payMode !== 'itemized';
