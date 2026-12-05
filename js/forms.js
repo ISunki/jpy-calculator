@@ -129,14 +129,17 @@ export function mountForms(get, onChange) {
     const mode = select(scope, target, 'deductionMode', '税费估算', [['simple', '统一扣除 20%'], ['custom', '自定义扣除比例']]);
     const deduction = number(scope, target, 'deduction', '税费扣除比例', RULES.deduction, { suffix: '%' });
     const hours = number(scope, target, 'hoursPerDay', '每日工作时间', RULES.hours, { suffix: '小时' });
-    const days = number(scope, target, 'daysPerWeek', '每周工作天数', RULES.days, { suffix: '天' });
-    const month = number(scope, target, 'monthlyHours', '平均每月工时', RULES.monthlyHours, {
-      suffix: '小时', placeholder: '自动计算', optional: true, note: '填写后优先使用，否则按每天工时 × 每周天数 × 52 ÷ 12 估算。',
+    const holidays = number(scope, target, 'annualHolidays', '年休日', RULES.leaveDays, { suffix: '天' });
+    const leave = number(scope, target, 'annualLeave', '年假', RULES.leaveDays, { suffix: '天' });
+    const month = number(scope, target, 'monthlyHours', '月均常规工时（选填）', RULES.monthlyHours, {
+      suffix: '小时', placeholder: '自动计算', optional: true, note: '可填写扣除休假后的月均工时，额外残业另计。留空时按年休日和年假估算。',
     });
-    const schedule = group(hours, days);
-    mount.append(mode.wrapper, deduction.wrapper, month.wrapper, schedule);
+    const schedule = element('div', 'form-stack');
+    schedule.append(hours.wrapper, group(holidays, leave),
+      element('p', 'hint', '年休日包含周休。年假填预计实际休用的带薪年假。'));
+    mount.append(mode.wrapper, deduction.wrapper, schedule, month.wrapper);
     return {
-      entries: [mode, deduction, hours, days, month],
+      entries: [mode, deduction, hours, holidays, leave, month],
       visibility() {
         deduction.wrapper.hidden = target().deductionMode !== 'custom';
         schedule.hidden = target().monthlyHours !== null;

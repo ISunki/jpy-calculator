@@ -22,7 +22,8 @@ function assumptionSettings(raw) {
     deductionMode: choice(raw?.deductionMode, ['simple', 'custom'], DEFAULT_ASSUMPTIONS.deductionMode),
     deduction: parseNumber(raw?.deduction, RULES.deduction) ?? DEFAULT_ASSUMPTIONS.deduction,
     hoursPerDay: parseNumber(raw?.hoursPerDay, RULES.hours) ?? DEFAULT_ASSUMPTIONS.hoursPerDay,
-    daysPerWeek: parseNumber(raw?.daysPerWeek, RULES.days) ?? DEFAULT_ASSUMPTIONS.daysPerWeek,
+    annualHolidays: parseNumber(raw?.annualHolidays, RULES.leaveDays) ?? DEFAULT_ASSUMPTIONS.annualHolidays,
+    annualLeave: parseNumber(raw?.annualLeave, RULES.leaveDays) ?? DEFAULT_ASSUMPTIONS.annualLeave,
     monthlyHours: parseNumber(raw?.monthlyHours, RULES.monthlyHours),
   };
 }

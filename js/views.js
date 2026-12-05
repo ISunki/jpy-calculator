@@ -15,7 +15,7 @@ const SALARY_METRICS = [
   ['fixedMonth', '固定月薪', '基本薪资与固定残业代'],
   ['averageMonth', '平均月收入', '年收入 ÷ 12'],
   ['annual', '年收入', '含奖金及其他年度收入'],
-  ['hourly', '实际折算时薪', '年收入 ÷ 全年工时'],
+  ['hourly', '实际折算时薪', '年收入 ÷ 全年实际工时'],
 ];
 const BUDGET_METRICS = [
   ['income', '月到手收入'], ['expense', '每月支出'], ['monthlySavings', '每月剩余'],

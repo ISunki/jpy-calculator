@@ -1,8 +1,10 @@
+export const DAYS_PER_YEAR = 365;
+
 export const RULES = {
   amount: { min: 0, max: 1_000_000_000, decimals: 0 },
   payMonths: { min: 1, max: 24, decimals: 2 },
   hours: { min: 0.01, max: 24, decimals: 2 },
-  days: { min: 0.01, max: 7, decimals: 2 },
+  leaveDays: { min: 0, max: DAYS_PER_YEAR, decimals: 1 },
   monthlyHours: { min: 0.01, max: 744, decimals: 2 },
   overtimeHours: { min: 0, max: 744, decimals: 2 },
   deduction: { min: 0, max: 100, decimals: 2 },
@@ -18,7 +20,7 @@ export const EXPENSES = {
   other: '娱乐及其他',
 };
 export const DEFAULT_ASSUMPTIONS = {
-  deductionMode: 'simple', deduction: 20, hoursPerDay: 8, daysPerWeek: 5, monthlyHours: null,
+  deductionMode: 'simple', deduction: 20, hoursPerDay: 8, annualHolidays: 120, annualLeave: 10, monthlyHours: null,
 };
 export const DEFAULT_SALARY = {
   unit: 'month', basis: 'gross', amount: 300_000, payMode: 'itemized', payMonths: 12,
@@ -43,13 +45,17 @@ export function parseNumber(input, rule, blank = null) {
 
 export function calculateSalary({
   unit, basis, amount, payMode, payMonths, yearEnd, performance, other, overtimePay, overtimeHours,
-  deductionMode, deduction, hoursPerDay, daysPerWeek, monthlyHours,
+  deductionMode, deduction, hoursPerDay, annualHolidays, annualLeave, monthlyHours,
 }) {
-  const regularHours = monthlyHours ?? (hoursPerDay * daysPerWeek * 52 / 12);
-  const workedHours = regularHours + overtimeHours;
-  if (!Number.isFinite(workedHours) || regularHours <= 0 || workedHours > 744) return null;
+  const scheduledDays = DAYS_PER_YEAR - annualHolidays;
+  const workingDays = DAYS_PER_YEAR - (annualHolidays + annualLeave);
+  const regularYearHours = monthlyHours == null ? workingDays * hoursPerDay : monthlyHours * 12;
+  const workedYearHours = regularYearHours + overtimeHours * 12;
+  if (!Number.isFinite(workedYearHours) || regularYearHours <= 0 || workedYearHours > 744 * 12) return null;
   const months = payMode === 'months' ? payMonths : 12;
-  const baseMonthly = { month: amount, year: amount / months, hour: amount * regularHours }[unit];
+  // Paid leave counts toward hourly-based income, even though it reduces actual hours worked.
+  const paidMonthHours = monthlyHours ?? (scheduledDays * hoursPerDay / 12);
+  const baseMonthly = { month: amount, year: amount / months, hour: amount * paidMonthHours }[unit];
   const baseAnnual = unit === 'year' ? amount : baseMonthly * months;
   const monthsExtra = baseAnnual - baseMonthly * 12;
   const explicitYearEnd = payMode === 'itemized' ? yearEnd : 0;
@@ -66,12 +72,12 @@ export function calculateSalary({
       fixedMonth: fixedMonth * factor,
       averageMonth: annualTotal / 12,
       annual: annualTotal,
-      hourly: annualTotal / (workedHours * 12),
+      hourly: annualTotal / workedYearHours,
     };
   };
 
   return {
-    regularHours, workedHours, percent, basis, payMode,
+    regularHours: regularYearHours / 12, workedHours: workedYearHours / 12, percent, basis, payMode,
     gross: totals(basis === 'gross' ? 1 : fraction === 0 ? null : 1 / fraction),
     net: totals(basis === 'net' ? 1 : fraction),
     breakdown: { baseMonthly, overtimePay, monthsExtra, yearEnd: explicitYearEnd, performance: explicitPerformance, other },

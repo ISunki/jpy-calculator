@@ -125,6 +125,41 @@ test('desktop calculation, annual gross, fixed-pay savings and integer amounts',
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 });
 
+test('annual holidays and paid leave update effective hourly pay and persist', async t => {
+  const { page, mock } = await newPage(t);
+  await mock();
+  await page.goto(origin + basePath);
+  await textIs(page, '#hourly-net', '1,532 円');
+  const advanced = page.locator('#salary summary');
+  const holidays = page.getByRole('textbox', { name: '年休日', exact: true });
+  const leave = page.getByRole('textbox', { name: '年假', exact: true });
+  const monthly = page.locator('#salary-monthlyHours');
+
+  await advanced.click();
+  assert.equal(await holidays.inputValue(), '120');
+  assert.equal(await leave.inputValue(), '10');
+  await holidays.fill('125');
+  await leave.fill('15');
+  await textIs(page, '#hourly-net', '1,600 円');
+  await page.locator('#salary-overtimeHours').fill('10');
+  await textIs(page, '#hourly-net', '1,500 円');
+  await textIs(page, '#salary-gross-annual', '3,600,000 円');
+
+  await page.reload();
+  await textIs(page, '#hourly-net', '1,500 円');
+  await advanced.click();
+  assert.equal(await holidays.inputValue(), '125');
+  assert.equal(await leave.inputValue(), '15');
+  await holidays.fill('350');
+  await textIs(page, '#salary-error', '年休日和年假合计须少于 365 天。');
+  await monthly.fill('151');
+  assert.equal(await holidays.isVisible(), false);
+  await textIs(page, '#hourly-net', '1,491 円');
+  await monthly.fill('');
+  await holidays.fill('125');
+  await textIs(page, '#hourly-net', '1,500 円');
+});
+
 test('manual conversions, chart, refresh, reload and reset are consistent', async t => {
   const { page, mock } = await newPage(t);
   await mock();
