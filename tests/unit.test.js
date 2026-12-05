@@ -72,9 +72,29 @@ test('net input can reverse a custom deduction and 100 percent cannot be reverse
   assert.deepEqual(salary({ deductionMode: 'custom', deduction: 0 }).net, salary().gross);
 });
 
+test('effective hourly pay excludes holidays and used leave from hours and adds overtime', () => {
+  const standard = salary();
+  close(standard.regularHours, 1880 / 12);
+  close(standard.net.hourly, 2880000 / 1880);
+  const custom = salary({ annualHolidays: 125, annualLeave: 15, overtimeHours: 10 });
+  assert.equal(custom.regularHours, 150);
+  assert.equal(custom.workedHours, 160);
+  assert.equal(custom.net.hourly, 1500);
+  assert.equal(salary({ annualHolidays: 350, annualLeave: 15 }), null);
+  assert.equal(salary({ annualHolidays: 350, annualLeave: 16 }), null);
+});
+
+test('paid annual leave changes actual hourly pay without reducing hourly-based income', () => {
+  const noLeave = salary({ unit: 'hour', amount: 2000, annualLeave: 0 });
+  const paidLeave = salary({ unit: 'hour', amount: 2000 });
+  close(paidLeave.gross.annual, 3920000);
+  assert.equal(paidLeave.gross.annual, noLeave.gross.annual);
+  close(noLeave.gross.hourly, 2000);
+  close(paidLeave.gross.hourly, 3920000 / 1880);
+});
+
 test('work schedules respect the monthly override and reject excessive combined hours', () => {
-  close(salary({ hoursPerDay: 8, daysPerWeek: 5 }).regularHours, 40 * 52 / 12);
-  assert.equal(salary({ hoursPerDay: 8, daysPerWeek: 5, monthlyHours: 151, overtimeHours: 10 }).workedHours, 161);
+  assert.equal(salary({ annualHolidays: 350, annualLeave: 15, monthlyHours: 151, overtimeHours: 10 }).workedHours, 161);
   assert.equal(salary({ monthlyHours: 744, overtimeHours: 1 }), null);
 });
 
@@ -195,6 +215,17 @@ test('damaged settings and unavailable storage never stop computing', () => {
   assert.equal(unavailable.saveSettings(defaultSettings()), null);
   assert.equal(unavailable.available, false);
   assert.doesNotThrow(() => unavailable.clear());
+});
+
+test('saved schedules gain leave defaults and preserve manually entered monthly hours', () => {
+  const mock = memory([[SETTINGS_KEY, JSON.stringify({ salary: { amount: 400000, daysPerWeek: 4, monthlyHours: 151 } })]]);
+  const storage = createStorage(() => mock);
+  const { salary: previous } = storage.loadSettings();
+  assert.equal(previous.amount, 400000);
+  assert.equal(previous.monthlyHours, 151);
+  assert.equal(previous.annualHolidays, 120);
+  assert.equal(previous.annualLeave, 10);
+  assert.equal(storage.loadSettings().salary.daysPerWeek, undefined);
 });
 
 
