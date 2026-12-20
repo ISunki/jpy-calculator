@@ -5,7 +5,6 @@ export const RULES = {
   payMonths: { min: 1, max: 24, decimals: 2 },
   hours: { min: 0.01, max: 24, decimals: 2 },
   leaveDays: { min: 0, max: DAYS_PER_YEAR, decimals: 1 },
-  monthlyHours: { min: 0.01, max: 744, decimals: 2 },
   overtimeHours: { min: 0, max: 744, decimals: 2 },
   deduction: { min: 0, max: 100, decimals: 2 },
   rate: { min: 0.01, max: 10_000, decimals: 2 },
@@ -20,11 +19,11 @@ export const EXPENSES = {
   other: '娱乐及其他',
 };
 export const DEFAULT_ASSUMPTIONS = {
-  deductionMode: 'simple', deduction: 20, hoursPerDay: 8, annualHolidays: 120, annualLeave: 10, monthlyHours: null,
+  deductionMode: 'simple', deduction: 20, hoursPerDay: 8, annualHolidays: 120, annualLeave: 10,
 };
 export const DEFAULT_SALARY = {
-  unit: 'month', basis: 'gross', amount: 300_000, payMode: 'itemized', payMonths: 12,
-  yearEnd: 0, performance: 0, other: 0, overtimePay: 0, overtimeHours: 0,
+  unit: 'month', basis: 'gross', monthlyAmount: 300_000, annualAmount: 3_600_000, payMonths: 12,
+  other: 0, overtimePay: 0, overtimeHours: 0,
   ...DEFAULT_ASSUMPTIONS,
 };
 
@@ -44,23 +43,17 @@ export function parseNumber(input, rule, blank = null) {
 }
 
 export function calculateSalary({
-  unit, basis, amount, payMode, payMonths, yearEnd, performance, other, overtimePay, overtimeHours,
-  deductionMode, deduction, hoursPerDay, annualHolidays, annualLeave, monthlyHours,
+  unit, basis, monthlyAmount, annualAmount, payMonths, other, overtimePay, overtimeHours,
+  deductionMode, deduction, hoursPerDay, annualHolidays, annualLeave,
 }) {
-  const scheduledDays = DAYS_PER_YEAR - annualHolidays;
   const workingDays = DAYS_PER_YEAR - (annualHolidays + annualLeave);
-  const regularYearHours = monthlyHours == null ? workingDays * hoursPerDay : monthlyHours * 12;
+  const regularYearHours = workingDays * hoursPerDay;
   const workedYearHours = regularYearHours + overtimeHours * 12;
   if (!Number.isFinite(workedYearHours) || regularYearHours <= 0 || workedYearHours > 744 * 12) return null;
-  const months = payMode === 'months' ? payMonths : 12;
-  // Paid leave counts toward hourly-based income, even though it reduces actual hours worked.
-  const paidMonthHours = monthlyHours ?? (scheduledDays * hoursPerDay / 12);
-  const baseMonthly = { month: amount, year: amount / months, hour: amount * paidMonthHours }[unit];
-  const baseAnnual = unit === 'year' ? amount : baseMonthly * months;
+  const baseMonthly = unit === 'year' ? annualAmount / payMonths : monthlyAmount;
+  const baseAnnual = unit === 'year' ? annualAmount : baseMonthly * payMonths;
   const monthsExtra = baseAnnual - baseMonthly * 12;
-  const explicitYearEnd = payMode === 'itemized' ? yearEnd : 0;
-  const explicitPerformance = payMode === 'itemized' ? performance : 0;
-  const annual = baseAnnual + overtimePay * 12 + explicitYearEnd + explicitPerformance + other;
+  const annual = baseAnnual + overtimePay * 12 + other;
   const fixedMonth = baseMonthly + overtimePay;
   const percent = deductionMode === 'custom' ? deduction : 20;
   const fraction = (100 - percent) / 100;
@@ -72,23 +65,29 @@ export function calculateSalary({
       fixedMonth: fixedMonth * factor,
       averageMonth: annualTotal / 12,
       annual: annualTotal,
+      fewerMonthsAdjustment: Math.min(0, monthsExtra) * factor,
+      annualExtras: (Math.max(0, monthsExtra) + other) * factor,
       hourly: annualTotal / workedYearHours,
     };
   };
 
   return {
-    regularHours: regularYearHours / 12, workedHours: workedYearHours / 12, percent, basis, payMode,
+    regularHours: regularYearHours / 12, workedHours: workedYearHours / 12, percent, basis,
     gross: totals(basis === 'gross' ? 1 : fraction === 0 ? null : 1 / fraction),
     net: totals(basis === 'net' ? 1 : fraction),
-    breakdown: { baseMonthly, overtimePay, monthsExtra, yearEnd: explicitYearEnd, performance: explicitPerformance, other },
+    breakdown: { baseMonthly, overtimePay, monthsExtra, other },
   };
 }
 
-export function calculateBudget(income, expenses) {
+export function calculateBudget(salary, { incomeMode, income: manualIncome, expenses }) {
+  const income = incomeMode === 'manual' ? manualIncome : salary?.net.fixedMonth;
+  if (income === undefined) return null;
   const expense = Object.values(expenses).reduce((sum, amount) => sum + amount, 0);
   const monthlySavings = income - expense;
+  const annualSavings = monthlySavings * 12 + (salary?.net.fewerMonthsAdjustment ?? 0);
   return {
-    income, expense, monthlySavings, annualSavings: monthlySavings * 12,
+    income, expense, monthlySavings, annualSavings,
+    annualSavingsWithBonus: salary ? annualSavings + salary.net.annualExtras : null,
     savingsRate: income === 0 ? null : monthlySavings / income * 100,
   };
 }
@@ -99,11 +98,6 @@ export function inverseRate(rate) {
 
 export function toCny(jpy, rate) {
   return jpy * (rate / 100);
-}
-
-export function budgetIncome(salary, budget) {
-  if (budget.incomeMode === 'manual') return budget.income;
-  return budget.incomeMode === 'fixed' ? salary?.net.fixedMonth : salary?.net.averageMonth;
 }
 
 export function quotedRate(rate, direction) {

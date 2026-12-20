@@ -18,8 +18,9 @@ const SALARY_METRICS = [
   ['hourly', '实际折算时薪', '年收入 ÷ 全年实际工时'],
 ];
 const BUDGET_METRICS = [
-  ['income', '月到手收入'], ['expense', '每月支出'], ['monthlySavings', '每月剩余'],
-  ['annualSavings', '年度预计储蓄'], ['savingsRate', '储蓄率'],
+  ['income', '固定月到手收入'], ['expense', '每月支出'],
+  ['annualSavings', '年度预计储蓄（不含奖金）'], ['annualSavingsWithBonus', '年度预计储备（含奖金）'],
+  ['savingsRate', '储蓄率'],
 ];
 
 function note(label, detail) {
@@ -64,12 +65,9 @@ function table(title, headers, rows, highlighted = -1) {
 }
 
 function breakdownRows(salary) {
-  const { baseMonthly, overtimePay, monthsExtra, yearEnd, performance, other } = salary.breakdown;
-  const rows = [['固定基本月薪', baseMonthly], ['固定残业代／月', overtimePay]];
-  if (salary.payMode === 'months') rows.push(['发薪月数带来的年度差额', monthsExtra]);
-  else rows.push(['年终奖金', yearEnd], ['绩效奖金', performance]);
-  rows.push(['其他年度收入', other]);
-  return rows;
+  const { baseMonthly, overtimePay, monthsExtra, other } = salary.breakdown;
+  return [['固定基本月薪', baseMonthly], ['固定残业代／月', overtimePay],
+    ['发薪月数带来的年度差额', monthsExtra], ['其他年度收入', other]];
 }
 
 export function renderSalary(salary, rate) {
@@ -232,7 +230,7 @@ export function renderBudget(result, rate) {
   const highlight = element('div', 'budget-highlight');
   highlight.append(element('p', 'hint', '每月剩余收入'), element('strong', result.monthlySavings < 0 ? 'negative' : '', jpy(result.monthlySavings)),
     element('p', 'hint', cny(toCny(result.monthlySavings, rate))));
-  node.replaceChildren(highlight, table('生活成本与储蓄结果', ['项目', '金额或占比'], BUDGET_METRICS.filter(([key]) => key !== 'monthlySavings').map(([key, label]) => [
+  node.replaceChildren(highlight, table('生活成本与储蓄结果', ['项目', '金额或占比'], BUDGET_METRICS.map(([key, label]) => [
     label, key === 'savingsRate' ? (result[key] === null ? '收入为 0' : pct(result[key])) : money(result[key], rate),
   ])));
 }
