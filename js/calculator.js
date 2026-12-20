@@ -80,11 +80,12 @@ export function calculateSalary({
 }
 
 export function calculateBudget(salary, { incomeMode, income: manualIncome, expenses }) {
-  const income = incomeMode === 'manual' ? manualIncome : salary?.net.fixedMonth;
+  const manual = incomeMode === 'manual';
+  const income = manual ? manualIncome : salary?.net.fixedMonth;
   if (income === undefined) return null;
   const expense = Object.values(expenses).reduce((sum, amount) => sum + amount, 0);
   const monthlySavings = income - expense;
-  const annualSavings = monthlySavings * 12 + (salary?.net.fewerMonthsAdjustment ?? 0);
+  const annualSavings = monthlySavings * 12 + (manual ? 0 : salary.net.fewerMonthsAdjustment);
   return {
     income, expense, monthlySavings, annualSavings,
     annualSavingsWithBonus: salary ? annualSavings + salary.net.annualExtras : null,

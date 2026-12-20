@@ -94,10 +94,12 @@ test('both budget income sources use fixed pay and reserve annual extras for the
   assert.equal(manual.monthlySavings, 220000);
   assert.equal(manual.annualSavings, 2640000);
   assert.equal(manual.annualSavingsWithBonus, 3216000);
-  const shortYear = calculateBudget(salary({ payMonths: 11 }), { ...options, incomeMode: 'fixed' });
+  const shortSalary = salary({ payMonths: 11 });
+  const shortYear = calculateBudget(shortSalary, { ...options, incomeMode: 'fixed' });
   assert.equal(shortYear.monthlySavings, 160000);
   assert.equal(shortYear.annualSavings, 1680000);
   assert.equal(shortYear.annualSavingsWithBonus, shortYear.annualSavings);
+  assert.equal(calculateBudget(shortSalary, { ...options, incomeMode: 'manual', income: 250000 }).annualSavings, 2040000);
 });
 
 test('budget handles deficits, zero income and unavailable salary estimates', () => {
