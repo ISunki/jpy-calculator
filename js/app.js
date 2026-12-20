@@ -1,4 +1,4 @@
-import { budgetIncome, calculateBudget, calculateSalary, DAYS_PER_YEAR, formatRate, inverseRate, parseNumber, quotedRate, RULES, scenarioRates, simulateRates } from './calculator.js';
+import { calculateBudget, calculateSalary, DAYS_PER_YEAR, formatRate, inverseRate, parseNumber, quotedRate, RULES, scenarioRates, simulateRates } from './calculator.js';
 import { effectiveRate, fetchLatestRate, validRate } from './exchange.js';
 import { byId, mountForms, numberError, numberField, setFieldError } from './forms.js';
 import { createStorage, defaultSettings } from './storage.js';
@@ -127,15 +127,14 @@ function render() {
   renderRate(rate);
   const salaryInvalid = forms.invalid('salary');
   const salary = salaryInvalid ? null : calculateSalary(settings.salary);
-  const { annualHolidays, annualLeave, monthlyHours } = settings.salary;
-  const hoursError = monthlyHours === null && annualHolidays + annualLeave >= DAYS_PER_YEAR
+  const { annualHolidays, annualLeave } = settings.salary;
+  const hoursError = annualHolidays + annualLeave >= DAYS_PER_YEAR
     ? `年休日和年假合计须少于 ${DAYS_PER_YEAR} 天。`
     : '月均实际工时和额外残业合计须在 744 小时以内。';
   error('salary-error', salary ? '' : salaryInvalid ? '请更正标记的薪资设置。' : hoursError);
 
-  const income = budgetIncome(salary, settings.budget);
   const invalidBudget = forms.invalid('budget');
-  const budget = invalidBudget || income === undefined ? null : calculateBudget(income, settings.budget.expenses);
+  const budget = invalidBudget ? null : calculateBudget(salary, settings.budget);
   error('budget-error', invalidBudget ? '请更正标记的收支金额。' : budget ? '' : '请填写有效的薪资，或手动输入月到手收入。');
 
   const direction = settings.scenarioDirection;

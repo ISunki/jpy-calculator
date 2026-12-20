@@ -67,7 +67,7 @@ export function mountForms(get, onChange) {
     div.append(...fields.map(field => field.wrapper));
     return div;
   };
-  function select(scope, target, key, title, options) {
+  function select(scope, target, key, title, options, afterChange) {
     const select = element('select');
     for (const [value, label] of options) {
       const option = element('option', '', label);
@@ -77,17 +77,19 @@ export function mountForms(get, onChange) {
     const entry = field(`${scope}-${key}`, title, select);
     entry.sync = () => { select.value = target()[key]; };
     select.addEventListener('change', () => {
-      target()[key] = key === 'count' ? Number(select.value) : select.value;
+      target()[key] = select.value;
+      afterChange?.();
       onChange(true);
     });
     return entry;
   }
   function number(scope, target, key, title, rule, options = {}) {
     const entry = numberField(`${scope}-${key}`, title, options);
+    const valueKey = () => options.valueKey?.() ?? key;
     if (!rule.decimals) entry.input.inputMode = 'numeric';
     entry.sync = () => {
-      entry.input.value = target()[key] ?? '';
-      if (options.hideZero && target()[key] === 0) entry.input.value = '';
+      entry.input.value = target()[valueKey()] ?? '';
+      if (options.hideZero && target()[valueKey()] === 0) entry.input.value = '';
       setFieldError(entry, '');
     };
     entry.invalid = () => !entry.wrapper.closest('[hidden]') && entry.input.getAttribute('aria-invalid') === 'true';
@@ -96,7 +98,7 @@ export function mountForms(get, onChange) {
       const value = parseNumber(entry.input.value, rule, options.hideZero ? 0 : null);
       const valid = value !== null || (options.optional && empty);
       setFieldError(entry, valid ? '' : numberError(rule));
-      if (valid) target()[key] = value;
+      if (valid) target()[valueKey()] = value;
       onChange(valid);
     });
     return entry;
@@ -106,16 +108,14 @@ export function mountForms(get, onChange) {
   const budget = () => get().budget;
   const income = (scope, target, key, title, options = {}) => number(scope, target, key, title, RULES.amount, { suffix: '円', ...options });
   const mode = select('salary', salary, 'basis', '输入口径', [['gross', '税前'], ['net', '税后']]);
-  const unit = select('salary', salary, 'unit', '薪资周期', [['month', '月薪'], ['year', '年薪'], ['hour', '时薪']]);
-  const amount = income('salary', salary, 'amount', '固定基本月薪');
-  amount.wrapper.classList.add('salary-amount');
-  const payMode = select('salary', salary, 'payMode', '奖金计算方式', [['itemized', '单独输入奖金'], ['months', '按年发薪月数']]);
-  const months = number('salary', salary, 'payMonths', '年发薪月数', RULES.payMonths, {
-    suffix: '月', note: '月数只用于基本薪资。切换至此方式时停用年终和绩效奖金。',
+  const unit = select('salary', salary, 'unit', '薪资周期', [['month', '月薪'], ['year', '年薪']], () => amount.sync());
+  const amount = income('salary', salary, 'amount', '固定基本月薪', {
+    valueKey: () => salary().unit === 'year' ? 'annualAmount' : 'monthlyAmount',
   });
-  const yearEnd = income('salary', salary, 'yearEnd', '年终奖金', { hideZero: true, placeholder: '0' });
-  const performance = income('salary', salary, 'performance', '绩效奖金', { hideZero: true, placeholder: '0' });
-  const bonuses = group(yearEnd, performance);
+  amount.wrapper.classList.add('salary-amount');
+  const months = number('salary', salary, 'payMonths', '年发薪月数', RULES.payMonths, {
+    suffix: '月', note: '超出 12 个月的基本薪资计为奖金。',
+  });
   const overtime = (scope, target) => [
     income(scope, target, 'overtimePay', '固定残业代／月', { hideZero: true, placeholder: '0' }),
     number(scope, target, 'overtimeHours', '额外残业／月', RULES.overtimeHours, { hideZero: true, placeholder: '0', suffix: '小时' }),
@@ -123,7 +123,7 @@ export function mountForms(get, onChange) {
   const salaryOvertime = overtime('salary', salary);
   const other = income('salary', salary, 'other', '其他年度收入', { hideZero: true, placeholder: '0' });
   const salaryNote = element('p', 'hint');
-  byId('salary-fields').append(group(mode, unit), amount.wrapper, salaryNote, payMode.wrapper, months.wrapper, bonuses);
+  byId('salary-fields').append(group(mode, unit), amount.wrapper, salaryNote, months.wrapper);
 
   function assumptions(scope, target, mount) {
     const mode = select(scope, target, 'deductionMode', '税费估算', [['simple', '统一扣除 20%'], ['custom', '自定义扣除比例']]);
@@ -131,33 +131,27 @@ export function mountForms(get, onChange) {
     const hours = number(scope, target, 'hoursPerDay', '每日工作时间', RULES.hours, { suffix: '小时' });
     const holidays = number(scope, target, 'annualHolidays', '年休日', RULES.leaveDays, { suffix: '天' });
     const leave = number(scope, target, 'annualLeave', '年假', RULES.leaveDays, { suffix: '天' });
-    const month = number(scope, target, 'monthlyHours', '月均常规工时（选填）', RULES.monthlyHours, {
-      suffix: '小时', placeholder: '自动计算', optional: true, note: '可填写扣除休假后的月均工时，额外残业另计。留空时按年休日和年假估算。',
-    });
-    const schedule = element('div', 'form-stack');
-    schedule.append(hours.wrapper, group(holidays, leave),
+    mount.append(mode.wrapper, deduction.wrapper, hours.wrapper, group(holidays, leave),
       element('p', 'hint', '年休日包含周休。年假填预计实际休用的带薪年假。'));
-    mount.append(mode.wrapper, deduction.wrapper, schedule, month.wrapper);
     return {
-      entries: [mode, deduction, hours, holidays, leave, month],
+      entries: [mode, deduction, hours, holidays, leave],
       visibility() {
         deduction.wrapper.hidden = target().deductionMode !== 'custom';
-        schedule.hidden = target().monthlyHours !== null;
       },
     };
   }
   const salaryAdvanced = byId('salary-advanced');
   salaryAdvanced.append(group(...salaryOvertime), element('p', 'hint', '固定残业代按 12 个月计。额外残业时间按预计每月实际加班填写。'), other.wrapper);
   const salaryAssumptions = assumptions('salary', salary, salaryAdvanced);
-  bindings.set('salary', [mode, unit, amount, payMode, months, yearEnd, performance, ...salaryOvertime, other, ...salaryAssumptions.entries]);
+  bindings.set('salary', [mode, unit, amount, months, ...salaryOvertime, other, ...salaryAssumptions.entries]);
 
-  const incomeMode = select('budget', budget, 'incomeMode', '月到手收入来源', [['salary', '使用平均每月到手（含奖金）'], ['fixed', '使用固定月薪到手（不含奖金）'], ['manual', '手动输入']]);
-  const manualIncome = income('budget', budget, 'income', '每月到手收入', { hideZero: true, placeholder: '0' });
+  const incomeMode = select('budget', budget, 'incomeMode', '月到手收入来源', [['fixed', '使用固定月薪到手'], ['manual', '手动输入固定月薪']]);
+  const manualIncome = income('budget', budget, 'income', '固定月到手收入', { hideZero: true, placeholder: '0' });
   const expenseFields = Object.entries(EXPENSES).map(([key, label]) => (
     income('expense', () => budget().expenses, key, label, { hideZero: true, placeholder: '0' })
   ));
-  const budgetSourceNote = element('p', 'hint');
-  byId('budget-fields').append(incomeMode.wrapper, budgetSourceNote, manualIncome.wrapper, group(...expenseFields));
+  const budgetSourceNote = element('p', 'hint', '奖金和其他年度收入按薪资设置估算，计入含奖金的年度储备。');
+  byId('budget-fields').append(incomeMode.wrapper, manualIncome.wrapper, budgetSourceNote, group(...expenseFields));
   bindings.set('budget', [incomeMode, manualIncome, ...expenseFields]);
 
   return {
@@ -169,16 +163,10 @@ export function mountForms(get, onChange) {
     },
     visibility() {
       const data = salary();
-      const period = { month: '月薪', year: '年薪', hour: '时薪' }[data.unit];
+      const period = data.unit === 'year' ? '年薪' : '月薪';
       amount.label.textContent = `${data.basis === 'gross' ? '税前' : '税后'}固定基本${period}`;
       salaryNote.textContent = `基本薪资与另填收入分开计算。下方金额均按${data.basis === 'gross' ? '税前' : '税后'}填写。`;
-      months.wrapper.hidden = data.payMode !== 'months';
-      bonuses.hidden = data.payMode !== 'itemized';
       salaryAssumptions.visibility();
-      budgetSourceNote.hidden = budget().incomeMode === 'manual';
-      budgetSourceNote.textContent = budget().incomeMode === 'fixed'
-        ? '使用基本月薪和每月固定残业代的到手金额。'
-        : '使用全年到手收入除以 12。';
       manualIncome.wrapper.hidden = budget().incomeMode !== 'manual';
     },
   };

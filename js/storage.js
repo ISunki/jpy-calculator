@@ -1,4 +1,4 @@
-import { DEFAULT_ASSUMPTIONS, DEFAULT_SALARY, EXPENSES, parseNumber, RULES } from './calculator.js';
+import { DAYS_PER_YEAR, DEFAULT_ASSUMPTIONS, DEFAULT_SALARY, EXPENSES, parseNumber, RULES } from './calculator.js';
 import { validateQuote, validRate } from './exchange.js';
 
 export const SETTINGS_KEY = 'jpy-calculator:settings:v3';
@@ -8,7 +8,7 @@ export const LEGACY_KEY = 'jpy_cfg_v2';
 export function defaultSettings() {
   return {
     salary: { ...DEFAULT_SALARY },
-    budget: { incomeMode: 'salary', income: 0, expenses: Object.fromEntries(Object.keys(EXPENSES).map(key => [key, 0])) },
+    budget: { incomeMode: 'fixed', income: 0, expenses: Object.fromEntries(Object.keys(EXPENSES).map(key => [key, 0])) },
     theme: 'system', manualRate: null, scenarioDirection: 'inverse',
   };
 }
@@ -24,7 +24,6 @@ function assumptionSettings(raw) {
     hoursPerDay: parseNumber(raw?.hoursPerDay, RULES.hours) ?? DEFAULT_ASSUMPTIONS.hoursPerDay,
     annualHolidays: parseNumber(raw?.annualHolidays, RULES.leaveDays) ?? DEFAULT_ASSUMPTIONS.annualHolidays,
     annualLeave: parseNumber(raw?.annualLeave, RULES.leaveDays) ?? DEFAULT_ASSUMPTIONS.annualLeave,
-    monthlyHours: parseNumber(raw?.monthlyHours, RULES.monthlyHours),
   };
 }
 
@@ -32,25 +31,34 @@ export function normalizeSettings(raw, legacy) {
   const next = defaultSettings();
   const salary = raw?.salary;
   if (!salary && legacy && typeof legacy === 'object' && !Array.isArray(legacy)) {
-    next.salary.payMode = 'months';
     next.salary.payMonths = parseNumber(legacy.months, RULES.payMonths) ?? 18;
     const formerAmount = parseNumber(legacy.jpy, { ...RULES.amount, decimals: 2 });
-    if (formerAmount !== null) next.salary.amount = Math.round(formerAmount);
+    if (formerAmount !== null) next.salary.monthlyAmount = Math.round(formerAmount);
     next.salary.basis = legacy.taxMode === false ? 'net' : 'gross';
   } else {
     Object.assign(next.salary, assumptionSettings(salary), {
-      unit: choice(salary?.unit, ['month', 'year', 'hour'], 'month'),
+      unit: choice(salary?.unit, ['month', 'year'], 'month'),
       basis: choice(salary?.basis, ['gross', 'net'], 'gross'),
-      payMode: choice(salary?.payMode, ['itemized', 'months'], 'itemized'),
-      payMonths: parseNumber(salary?.payMonths, RULES.payMonths) ?? next.salary.payMonths,
+      payMonths: salary?.payMode === 'itemized' ? 12 : parseNumber(salary?.payMonths, RULES.payMonths) ?? next.salary.payMonths,
       overtimeHours: parseNumber(salary?.overtimeHours, RULES.overtimeHours) ?? 0,
     });
-    for (const key of ['amount', 'yearEnd', 'performance', 'other', 'overtimePay']) {
+    const previousAmount = parseNumber(salary?.amount, RULES.amount);
+    let monthlyAmount = salary?.unit === 'year' ? null : previousAmount;
+    if (salary?.unit === 'hour' && previousAmount !== null) {
+      const { annualHolidays, hoursPerDay } = next.salary;
+      const previousHours = parseNumber(salary.monthlyHours, { min: 0.01, max: 744, decimals: 2 });
+      monthlyAmount = previousAmount * (previousHours ?? (DAYS_PER_YEAR - annualHolidays) * hoursPerDay / 12);
+    }
+    next.salary.monthlyAmount = parseNumber(salary?.monthlyAmount, RULES.amount)
+      ?? parseNumber(monthlyAmount, RULES.amount) ?? next.salary.monthlyAmount;
+    next.salary.annualAmount = parseNumber(salary?.annualAmount, RULES.amount)
+      ?? (salary?.unit === 'year' ? previousAmount : null) ?? next.salary.annualAmount;
+    for (const key of ['other', 'overtimePay']) {
       next.salary[key] = parseNumber(salary?.[key], RULES.amount) ?? next.salary[key];
     }
   }
   const budget = raw?.budget;
-  next.budget.incomeMode = choice(budget?.incomeMode, ['salary', 'fixed', 'manual'], 'salary');
+  next.budget.incomeMode = choice(budget?.incomeMode, ['fixed', 'manual'], 'fixed');
   next.budget.income = parseNumber(budget?.income, RULES.amount) ?? 0;
   for (const key of Object.keys(EXPENSES)) {
     next.budget.expenses[key] = parseNumber(budget?.expenses?.[key], RULES.amount) ?? 0;
